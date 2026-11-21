@@ -1,10 +1,10 @@
 ---
-description: "Typesense Cloud webhooks send a signed HTTPS request to your application when a cluster changes status, is reconfigured or restarted or runs low on memory, disk or CPU."
+description: "Typesense Cloud webhooks send a signed HTTPS request to your application when a cluster changes status, is reconfigured or restarted, is backed up or runs low on memory, disk or CPU."
 ---
 
 # Webhooks API
 
-Webhooks let Typesense Cloud notify your application when something happens to one of your clusters: a status change, a configuration change or rolling restart, a node replacement or a cluster running low on memory, disk or CPU.
+Webhooks let Typesense Cloud notify your application when something happens to one of your clusters: a status change, a configuration change or rolling restart, a node replacement, a backup or a cluster running low on memory, disk or CPU.
 So instead of polling [Get single cluster](./cluster-management.md#get-single-cluster), your application can react when it happens.
 To catch up on events you missed, or to read them without running an endpoint, [list events](#list-events).
 
@@ -532,7 +532,7 @@ And a rolling restart that finished:
 `cluster.node_replaced` is sent when Typesense replaces one of the cluster's nodes, for example to recover an unhealthy node.
 Nodes replaced as part of a configuration change are covered by that change's events, so they don't send this event.
 
-`data` carries only the `cluster`:
+`data` carries the `cluster` and the `hostname` of the replaced `node`:
 
 ```json
 {
@@ -544,7 +544,60 @@ Nodes replaced as part of a configuration change are covered by that change's ev
     "user_type": "Typesense"
   },
   "data": {
-    "cluster": { ... }
+    "cluster": { ... },
+    "node": {
+      "hostname": "nuj9s7k6vplrg15yp-2.a1.typesense.net"
+    }
+  }
+}
+```
+
+### Backups
+
+| Event              | When it's sent |
+|--------------------|----------------|
+| `backup.succeeded` | A [backup](./cluster-backups.md) finished. |
+| `backup.failed`    | A backup couldn't be taken. |
+| `backup.deleted`   | A backup expired or was deleted. |
+
+`data` carries the `cluster` and the `backup`, the same JSON as each backup in [List backups](./cluster-backups.md#list-backups).
+
+`initiated_by` is the user or API key that [took the backup](./cluster-backups.md#take-a-backup), asked for a [final backup](./cluster-backups.md#final-backup-on-terminate) or deleted it.
+Otherwise, for example when a scheduled backup finishes or a backup expires, `user_type` is `Typesense`.
+
+A backup that stops because its cluster was terminated or suspended doesn't send `backup.failed`.
+The cluster's [status event](#cluster-status) covers it.
+
+Here's an example of a scheduled backup that finished:
+
+```json
+{
+  "id": "evt_5b0c9e3d7a41f28e6c93d1a4",
+  "type": "backup.succeeded",
+  "created_at": 1795496640,
+  "initiated_by": {
+    "user_name": null,
+    "user_type": "Typesense"
+  },
+  "data": {
+    "cluster": { ... },
+    "backup": {
+      "id": 48213,
+      "status": "succeeded",
+      "kind": "scheduled",
+      "retain_until_deleted": false,
+      "size_bytes": 2420000000,
+      "collections_count": 3,
+      "documents_count": 4812000,
+      "typesense_server_version": "30.1",
+      "regions": [
+        "mumbai"
+      ],
+      "taken_at": 1795496400,
+      "completed_at": 1795496640,
+      "expires_at": 1796101440,
+      "deleted_at": null
+    }
   }
 }
 ```
@@ -651,6 +704,7 @@ This endpoint sends one event of the type you pick to your endpoint right away.
 You can also do this with "Send Test Event" on the endpoint's page in the dashboard.
 
 A test event is built from one of your own clusters (and its latest configuration change or rolling restart, for those event types).
+For backup event types, the `backup` in it is made up.
 Its body has `"test": true` and its `webhook-id` starts with `evt_test_`, so your handler can skip any side effects.
 A test event isn't retried.
 
@@ -890,7 +944,7 @@ Resends and [test events](#send-a-test-event) share a limit of 600 per endpoint 
 ## List events
 
 Use this endpoint to catch up on events your webhook endpoint missed, for example while it was down or [disabled](#retries), or to read events without running an endpoint at all.
-It lists the account's cluster events from the past 30 days, oldest first, each exactly as a webhook sends it, with the same ID.
+It lists the account's cluster events, oldest first, each exactly as a webhook sends it, with the same ID.
 To see what happened to one delivery, [get the delivery](#get-a-delivery) instead.
 
 To catch up, you want to pass the `created_at` of the last event you handled as `created_after`, and skip any event whose `id` you've already handled.
@@ -906,6 +960,7 @@ curl -X GET --location "https://cloud.typesense.org/api/v1/account/events?create
 
 | Parameter       | Required | Description |
 |-----------------|----------|-------------|
+| `cluster_id`    | No       | A cluster ID. Lists only that cluster's events. |
 | `created_after` | No       | A Unix timestamp in seconds. Lists events created at or after it. |
 | `after`         | No       | An event `id` from the previous page. Lists the events after it. |
 | `per_page`      | No       | Events per page, from 1 to 100. Defaults to 25. |
@@ -941,15 +996,15 @@ curl -X GET --location "https://cloud.typesense.org/api/v1/account/events?create
 | `has_more` | `true` when more events are waiting. |
 
 An event shows up here a few seconds after it happens.
-If the event you pass as `after` is older than 30 days, the response is a `410`: list again with `created_after`.
+If `after` is a test event or another event this endpoint doesn't list, the response is a `410`: list again with `created_after`.
 
 ## Error Responses
 
 | Status | When |
 |--------|------|
 | `400`  | A required parameter is missing. For [list events](#list-events): a parameter isn't valid. |
-| `404`  | The webhook endpoint or delivery doesn't exist on this account. |
-| `410`  | For [list events](#list-events): the `after` event is older than 30 days. |
+| `404`  | The webhook endpoint or delivery doesn't exist on this account. For [list events](#list-events): `cluster_id` isn't one of the account's clusters. |
+| `410`  | For [list events](#list-events): `after` is a test event or another event this endpoint doesn't list. |
 | `422`  | A parameter isn't valid, or the account already has 5 webhook endpoints. |
 | `422`  | For a test event or a resend: the webhook endpoint is disabled, had 30 test events and resends in the past hour or is still receiving another one. For a test event: the account has no cluster, configuration change or rolling restart to build it from. |
 

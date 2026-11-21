@@ -188,6 +188,9 @@ curl -X POST --location "https://cloud.typesense.org/api/v1/clusters/<ClusterId>
   "kind": "on_demand",
   "retain_until_deleted": false,
   "size_bytes": null,
+  "collections_count": null,
+  "documents_count": null,
+  "typesense_server_version": null,
   "regions": [],
   "taken_at": 1792436400,
   "completed_at": null,
@@ -226,6 +229,9 @@ curl -X GET --location "https://cloud.typesense.org/api/v1/clusters/<ClusterId>/
       "status": "succeeded",
       "kind": "scheduled",
       "size_bytes": 2420000000,
+      "collections_count": 3,
+      "documents_count": 4812000,
+      "typesense_server_version": "30.1",
       "regions": [
         "oregon",
         "frankfurt"
@@ -240,6 +246,9 @@ curl -X GET --location "https://cloud.typesense.org/api/v1/clusters/<ClusterId>/
       "status": "succeeded",
       "kind": "scheduled",
       "size_bytes": 2418000000,
+      "collections_count": 3,
+      "documents_count": 4809500,
+      "typesense_server_version": "30.1",
       "regions": [
         "oregon",
         "frankfurt"
@@ -266,6 +275,9 @@ A backup is no longer listed once it expires.
 | `kind`         | `scheduled` for a backup taken on the cluster's backup schedule. `on_demand` for one you [took yourself](#take-a-backup). `final` for the [final backup](#final-backup-on-terminate) of a terminated cluster. `pre_termination` for the snapshot kept when a cluster was terminated because the account used up its free tier or didn't pay its invoices (see [Bringing back a terminated cluster](#bringing-back-a-terminated-cluster)). |
 | `retain_until_deleted` | `true` for a [final backup](#final-backup-on-terminate) kept until you delete it. `false` once it's set to expire. |
 | `size_bytes`   | The size of the backup.                                                                             |
+| `collections_count` | The number of collections in the backup.                                                       |
+| `documents_count` | The number of documents in the backup.                                                           |
+| `typesense_server_version` | The Typesense Server version the backup was taken from.                                 |
 | `regions`      | The regions the backup is stored in. Empty once the backup is deleted.                              |
 | `taken_at`     | Unix timestamp in seconds when the backup started.                                                  |
 | `completed_at` | Unix timestamp in seconds when the backup completed.                                                |
