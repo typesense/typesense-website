@@ -236,6 +236,12 @@ Only the person who connected an agent can change what it can do.
 
 The tools that change things (`manage_cluster`, `documents` and `change_cluster_data`) are marked destructive, so clients that honor that annotation ask you before running them.
 
+Before a collection that holds documents is dropped or emptied, a cluster is terminated, or a backup is deleted or restored over a cluster's data, clients that support MCP elicitation show you a confirmation prompt, and the action goes ahead only after you type the collection's name or the cluster's ID. Claude Code, claude.ai, VS Code and the GitHub Copilot CLI show it. Other clients don't.
+
+:::tip
+An agent running unattended, like `claude -p`, has nobody to answer the prompt, so these actions don't go ahead. You want to use the Typesense Cloud dashboard for those, or call the [Cluster Management API](../../cloud-management-api/v1/cluster-management.md) for clusters and backups and the <RouterLink :to="`/${$site.themeConfig.typesenseLatestVersion}/api/`">Typesense API</RouterLink> for collections.
+:::
+
 On a team account you can only grant what [your own role](./role-based-access-control-admin-dashboard.md) allows. Options your role doesn't cover are grayed out with the reason.
 
 ## What the agent works with
