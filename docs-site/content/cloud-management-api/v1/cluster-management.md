@@ -12,7 +12,7 @@ If you're looking for the Typesense Server API docs, see <RouterLink :to="`/${$s
 
 Here's a typical sequence of API Calls you'd perform when using this API:
 
-1. [Create a new cluster](#create-new-cluster) (which is an asynchronous process: a free-tier cluster is usually ready within seconds and other configurations take 4 to 6 minutes).
+1. [Create a new cluster](#create-new-cluster) (which is an asynchronous process: a free-tier cluster is usually ready within seconds and other configurations take 2 to 3 minutes).
 2. Poll the [single cluster info endpoint](#get-single-cluster) to get the status of the cluster.
 3. Once the cluster has `status: in_service`, save the `hostnames` field returned by the cluster info endpoint.
 4. [Generate Typesense API keys](#generate-api-key) for the cluster and store these keys in a secrets store on your side.
@@ -570,7 +570,7 @@ This endpoint can be used to generate <RouterLink :to="`/${$site.themeConfig.typ
 
 You can only generate API keys for a cluster, once its status changes to `in_service`.
 A free-tier cluster is usually `in_service` within seconds.
-Other configurations take 4 to 6 minutes to go from `provisioning` to `in_service`.
+Other configurations take 2 to 3 minutes to go from `provisioning` to `in_service`.
 So you want to poll [Get single cluster](#get-single-cluster) about every 60 seconds until then.
 
 ```shell
