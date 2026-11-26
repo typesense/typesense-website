@@ -203,6 +203,7 @@ module.exports = {
         ['/cloud-management-api/v1/cluster-api-keys', 'Cluster API Keys'],
         ['/cloud-management-api/v1/ip-allowlist', 'IP Allowlist'],
         ['/cloud-management-api/v1/dashboard-links', 'Dashboard Links'],
+        ['/cloud-management-api/v1/connected-apps', 'Connected Apps'],
       ],
     },
     {

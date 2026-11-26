@@ -25,7 +25,7 @@ If a key doesn't have the capability a request needs, you'll get an HTTP `403` t
 
 | Group | Capability | What it allows |
 |-------|------------|----------------|
-| | `admin` | Every capability below. A few requests need `admin` itself because they write to the data inside a cluster, such as [accepting a synonym suggestion](./synonym-suggestions.md#accept-a-synonym-suggestion). |
+| | `admin` | Every capability below. A few requests need `admin` itself because they write to the data inside a cluster, such as [accepting a synonym suggestion](./synonym-suggestions.md#accept-a-synonym-suggestion), or cover everyone on the account, such as [listing connected apps](./connected-apps.md#list-connected-apps). |
 | Clusters | `clusters:read` | [List clusters](./cluster-management.md#list-all-clusters) and [read their configuration and status](./cluster-management.md#get-single-cluster), their history of [configuration changes](./cluster-configuration-changes.md#list-all-configuration-changes), [cloning](./cluster-cloning.md#list-all-cloning-operations) and [rolling restarts](./cluster-restarts.md#list-all-rolling-restarts), and their [server parameters](./typesense-server-configuration-parameters.md#list-all-configuration-parameters). [List the account's recent events](./webhooks.md#list-events) |
 | | `clusters:create` | [Create clusters](./cluster-management.md#create-new-cluster) (billed to the account) |
 | | `clusters:configure` | [Resize, change topology, rename and toggle auto-upgrade](./cluster-configuration-changes.md#schedule-a-configuration-change) (billable changes) |

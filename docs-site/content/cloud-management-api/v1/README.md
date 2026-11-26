@@ -28,6 +28,7 @@ provision resources, manage their lifecycle, access control, etc. programmatical
 - [List](./cluster-api-keys.md#list-all-api-keys), [create](./cluster-api-keys.md#create-an-api-key-with-a-given-scope) and [revoke](./cluster-api-keys.md#revoke-an-api-key) a cluster's API keys
 - [Limit which IP addresses can reach a cluster](./ip-allowlist.md)
 - [Open one cluster's dashboard for someone without a Typesense Cloud account](./dashboard-links.md)
+- [See which apps and AI agents are connected to your account, and the tool calls each made in the last 7 days](./connected-apps.md)
 
 ### Monitoring
 
