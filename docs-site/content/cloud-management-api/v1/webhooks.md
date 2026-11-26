@@ -612,11 +612,12 @@ Each one carries a field with the current value, which is `null` (or `ok` for `c
 | `cluster.low_memory`    | The cluster's free memory has stayed below a threshold for its memory size, or has recovered. | `low_memory` |
 | `cluster.low_disk`      | The cluster's free disk space has dropped below a threshold for its disk size, or has recovered. | `low_disk` |
 | `cluster.disk_full`     | Writes were rejected because the cluster ran out of disk space, or this has stopped. | `disk_full` |
+| `cluster.memory_full`   | Writes were rejected because the cluster ran out of memory, or this has stopped. | `memory_full` |
 | `cluster.cpu_burst`     | A cluster on a burst vCPU option is about to run out of burst CPU, has run out or has burst CPU again. | `cpu_burst` and `old_cpu_burst` |
 | `cluster.write_backlog` | Writes are being rejected because the cluster's write queue has grown past what it can keep up with, or the queue has drained. | `write_backlog` and `old_write_backlog` |
 
 `cpu_burst` and `write_backlog` have the same values as the cluster's [`cpu_burst`](./cluster-management.md#cpu-burst) and [`write_backlog`](./cluster-management.md#write-backlog) fields.
-`cluster.low_memory`, `cluster.low_disk` and `cluster.disk_full` can arrive up to 12 hours after the condition starts.
+`cluster.low_memory`, `cluster.low_disk`, `cluster.disk_full` and `cluster.memory_full` can arrive up to 12 hours after the condition starts.
 
 Here's `cluster.low_memory` when it starts:
 
@@ -669,6 +670,18 @@ And when it clears, `"low_memory": null`.
 "disk_full": {
   "since": 1795492800,
   "rejected_write_count": 12
+}
+```
+
+`cluster.memory_full` carries the same two fields for writes rejected for lack of memory, plus `new_memory`, `new_vcpu` and `price_per_node_hour_cents` for the next larger configuration, as in `cluster.low_memory`:
+
+```json
+"memory_full": {
+  "since": 1795492800,
+  "rejected_write_count": 3939,
+  "new_memory": "2_gb",
+  "new_vcpu": "2_vcpus_4_hr_burst_per_day",
+  "price_per_node_hour_cents": 4
 }
 ```
 
