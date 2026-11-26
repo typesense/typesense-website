@@ -201,14 +201,15 @@ When you connect your agent, the permissions page shows five presets:
 
 You can also enable or disable individual permissions. Cluster permissions are the same ones a [Cluster Management API key](../../cloud-management-api/v1/authentication.md#capabilities) can carry:
 
-- `clusters:read`: list clusters and read their configuration, status, history and server parameters
-- `metrics:read`: read cluster metrics, request logs and each node's health
+- `clusters:read`: list clusters and read their configuration, status, history, version previews and server parameters
+- `metrics:read`: read cluster metrics, request logs and each node's health; with `data:search`, also the example searches and writes in a version preview's report
 - `search_insights:read`: read a collection's search insights (its top no-hit and popular queries, top facet values, field names and synonym sets) and its synonym suggestions
 - `clusters:create`: create clusters (billed to the account)
 - `clusters:configure`: resize, change topology, rename and toggle auto-upgrade (billable changes)
 - `clusters:restart`: start and cancel rolling restarts
 - `cluster_parameters:manage`: change Typesense server parameters and synonym suggestion settings, run or dismiss synonym suggestions (suggestion runs use your own LLM provider key and are billed by that provider) and read and change analytics rule notifications (scheduling them also needs `search_insights:read`)
 - `clusters:clone`: clone clusters
+- `clusters:preview_version`: start and stop version previews (two copies of the cluster, billed to the account)
 - `cluster_credentials:issue`: issue a cluster's admin and search-only keys
 - `cluster_credentials:manage`: list, create and revoke cluster API keys
 - `cluster_network:manage`: read and replace a cluster's IP allowlist (which IPv4 addresses can reach it)
@@ -253,6 +254,7 @@ These are the tools available for your agent to use once it is connected. Agents
 - `search_documents`: searches a collection, including multi-search and vector or hybrid queries.
 - `get_clusters`: reads everything about your clusters and account:
   - Clusters: configuration, status, metrics, server parameters, the IP allowlist, API keys (never a key's value) and configuration-change, cloning and rolling-restart history.
+  - Version previews: each preview's status and report.
   - Monitoring: request logs (the access log, slow requests, top client IPs, API keys and paths, plus when each API key was last used). The access log doesn't record query strings or request bodies, so search parameters only show up in slow requests.
   - Search analytics: a collection's search insights and synonym suggestions, synonym suggestion settings and analytics rule notifications.
   - Backups: backup settings and kept backups.
@@ -265,6 +267,7 @@ These are the tools available for your agent to use once it is connected. Agents
 - `show_cluster`: shows a cluster's status, configuration, any change in progress and its last hour of metrics, in one call. Chat apps that support [panels](#panels-in-chat-apps) show it as a cluster panel.
 - `manage_cluster`: makes changes:
   - Clusters: creates, renames, resizes, tunes, restarts, clones and terminates clusters, and cancels pending configuration changes, restarts and clones.
+  - Version previews: starts and stops them.
   - Access: replaces a cluster's IP allowlist and issues, creates and revokes cluster API keys.
   - Search analytics: schedules analytics rule notifications, sets up and runs synonym suggestions and accepts or dismisses them.
   - Backups: turns backups on or off and deletes or restores them.

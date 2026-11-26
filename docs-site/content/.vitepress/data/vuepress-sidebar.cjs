@@ -192,6 +192,7 @@ module.exports = {
         ['/cloud-management-api/v1/cluster-configuration-changes', 'Configuration Changes'],
         ['/cloud-management-api/v1/cluster-restarts', 'Cluster Restarts'],
         ['/cloud-management-api/v1/cluster-cloning', 'Cloning'],
+        ['/cloud-management-api/v1/cluster-version-previews', 'Version Previews'],
         ['/cloud-management-api/v1/cluster-backups', 'Backups'],
         ['/cloud-management-api/v1/typesense-server-configuration-parameters', 'Server Parameters'],
       ],

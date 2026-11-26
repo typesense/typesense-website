@@ -16,6 +16,30 @@ We'd also recommend having a set of test search terms and expected results that 
 
 ## Typesense Cloud
 
+### Preview a New Version
+
+On a paid cluster, you can preview a newer Typesense version on your own data and traffic before you upgrade.
+We create two temporary single-node copies of your cluster, one on its current version and one on the new version, and send both the same writes and searches your cluster receives.
+The report then shows the writes the new version handled differently, the searches where it returned different results and the search latency of both versions side by side.
+
+To start a preview, click "Preview v&lt;version&gt;" next to the "New version available" badge on your cluster's dashboard.
+You can also click "Preview this version first" under the version picker when you modify your cluster, or use the [Version Previews API](../cloud-management-api/v1/cluster-version-previews.md) or our [MCP server](./typesense-cloud/mcp-server.md).
+Then pick a version and how long to run it: 24 hours by default, up to 72 hours.
+That time starts once your data has been loaded into the copies, which takes a few minutes to a few hours depending on the size of your dataset.
+The report fills in as the copies compare searches, and stays available after the preview ends.
+To send your searches to the copies, we record them while the preview runs.
+The report's example searches and writes are removed 30 days after the preview ends.
+
+You can stop a preview at any time.
+Upgrading the cluster is a configuration change, and starting one ends a running preview.
+So you want to [upgrade](#upgrade-steps) once you've read the report.
+
+:::warning Cost
+Each copy has your cluster's RAM, CPU and disk, and is billed at the hourly price of a node with that configuration until the preview ends.
+If your collections or searches use a remote embedding model or an AI model, both copies call that model with your API key for it.
+So those calls add to your bill with that provider and count towards its rate limit.
+:::
+
 ### Upgrade Steps
 
 If you're running Typesense on Typesense Cloud: 

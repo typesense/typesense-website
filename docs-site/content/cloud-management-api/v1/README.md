@@ -20,6 +20,7 @@ provision resources, manage their lifecycle, access control, etc. programmatical
 - [Change a cluster's configuration](./cluster-configuration-changes.md#schedule-a-configuration-change): memory, vCPU, high availability, Typesense version and more
 - [Restart a cluster's nodes one at a time](./cluster-restarts.md#start-a-rolling-restart)
 - [Clone a cluster](./cluster-cloning.md#start-a-cloning-operation)
+- [Preview a newer Typesense version against a cluster's real traffic before you upgrade](./cluster-version-previews.md#start-a-version-preview)
 - [Back up a cluster on a schedule](./cluster-backups.md#change-backup-settings) and [restore its backups](./cluster-backups.md#restore-a-backup)
 - [Set Typesense server parameters](./typesense-server-configuration-parameters.md)
 
