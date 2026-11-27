@@ -449,6 +449,40 @@ Here's an example:
 | `kind`  | `single_document_writes`: a high rate of single-document writes instead of batched <RouterLink :to="`/${$site.themeConfig.typesenseLatestVersion}/api/documents.html#index-multiple-documents`">imports</RouterLink>. `import_call_flood`: import calls arriving faster than the cluster can index them, with too few documents per call or too many calls in parallel. |
 | `since` | Unix timestamp, in seconds, of when the condition was first detected. |
 
+#### `search_delivery_recommendation`
+
+This field recommends a [Search Delivery Network](../../guide/typesense-cloud/search-delivery-network.md) change that would make searches faster for the cluster's users, based on where its searches came from in the last 7 days.
+It updates weekly, and it's `null` when there's nothing to recommend.
+It's included only when your key has the `metrics:read` capability.
+
+Here's an example:
+
+```json
+"search_delivery_recommendation": {
+  "kind": "far_users",
+  "measured_from": 1794700800,
+  "measured_to": 1795305600,
+  "other_continent_search_share": 0.56,
+  "top_country": {
+    "code": "AR",
+    "search_share": 0.54
+  },
+  "suggested_continent": "SA",
+  "round_trip_saving_ms": 40,
+  "farthest_region": null
+}
+```
+
+| Field | Description |
+|-------|-------------|
+| `kind` | `far_users`: Search Delivery Network is off, and many searches come from continents other than the cluster's. `clients_rotating_regions`: Search Delivery Network is on, but your client isn't sending searches to the region nearest each user. You want to use the Nearest Node hostname, as described in [client configuration](../../guide/typesense-cloud/search-delivery-network.md#client-configuration). |
+| `measured_from`, `measured_to` | Unix timestamps, in seconds, of the period the numbers cover. |
+| `other_continent_search_share` | The share of searches, from 0 to 1, from continents other than the cluster's. It's `null` for `clients_rotating_regions`. |
+| `top_country` | The country with the most searches: its ISO 3166-1 alpha-2 `code` and its `search_share`. For `far_users`, only countries on other continents count. |
+| `suggested_continent` | The two-letter code of the continent where adding a region would help most, for example `SA` for South America, or `null`. |
+| `round_trip_saving_ms` | The minimum number of milliseconds a region nearer to these users would save on an average search. It's `null` for `clients_rotating_regions`. |
+| `farthest_region` | For `clients_rotating_regions`, the cluster region farthest from the users whose searches it served (`region`), and its share of searches (`search_share`). Otherwise it's `null`. |
+
 #### `status`
 
 The state of the cluster. 
@@ -639,6 +673,7 @@ curl -X GET --location "https://cloud.typesense.org/api/v1/clusters/<ClusterID>"
   "auto_upgrade_capacity": null,
   "cpu_burst": null,
   "write_backlog": null,
+  "search_delivery_recommendation": null,
   "hostnames": {
     "load_balanced": "nuj9s7k6vplrg15yp.a1.typesense.net",
     "nodes": [
