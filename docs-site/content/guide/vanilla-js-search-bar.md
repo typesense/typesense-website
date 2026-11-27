@@ -277,6 +277,16 @@ Let's create the project structure step by step. After each step, we'll show you
 
     The HTML structure provides container elements (`#searchbox`, `#stats`, `#hits`) that the InstantSearch widgets will mount to.
 
+    :::tip Speed up the first search
+    Add this line to the `<head>` of `index.html`, with your production Typesense hostname:
+
+    ```html
+    <link rel="preconnect" href="https://xxx.a1.typesense.net" crossorigin>
+    ```
+
+    The browser then opens the connection to Typesense while the page loads. More details [here](/guide/search-ui-components.md#speed-up-the-first-search).
+    :::
+
 5. Now let's implement the main search functionality. Replace the contents of `src/main.js` with:
 
     :::tip Note

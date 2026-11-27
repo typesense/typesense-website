@@ -283,6 +283,20 @@ Let's create the project structure step by step. After each step, we'll show you
     - `num_typos`: Allows 1 typo in search queries
     - `sort_by`: Sorts results by ratings count in descending order
 
+    :::tip Speed up the first search
+    Add this `app` key to the config in `nuxt.config.ts`, with your production Typesense hostname:
+
+    ```typescript
+    app: {
+      head: {
+        link: [{ rel: "preconnect", href: "https://xxx.a1.typesense.net", crossorigin: "anonymous" }],
+      },
+    },
+    ```
+
+    The browser then opens the connection to Typesense while the page loads. More details [here](/guide/search-ui-components.md#speed-up-the-first-search).
+    :::
+
 6. Create the Book type in `types/Book.ts`:
 
     ```bash

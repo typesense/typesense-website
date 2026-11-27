@@ -502,6 +502,16 @@ Let's create the project structure step by step. After each step, we'll show you
 
     This is the main page that brings together all the required components. Notice that our `SearchBar` and `BookList` component are direct descendants of the `InstantSearch` component so that they have access to the `InstantSearch` context and vice-versa. Also notice that we pass the `typesenseInstantsearchAdapter` that we created in the lib directory as the `searchClient` to the `InstantSearch` component.
 
+    :::tip Speed up the first search
+    Add this line to the `<Head>` in `pages/index.tsx`, with your production Typesense hostname:
+
+    ```tsx
+    <link rel="preconnect" href="https://xxx.a1.typesense.net" crossOrigin="anonymous" />
+    ```
+
+    The browser then opens the connection to Typesense while the page loads. More details [here](/guide/search-ui-components.md#speed-up-the-first-search).
+    :::
+
 10. Run the application:
 
    ```bash

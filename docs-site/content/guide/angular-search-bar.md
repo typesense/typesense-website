@@ -280,6 +280,16 @@ Let's create the project structure step by step. After each step, we'll show you
 
     This config file creates a reusable adapter that connects your Angular application to your Typesense backend. It reads the connection details from the environment file and configures additional search parameters like which fields to search and how to sort results.
 
+    :::tip Speed up the first search
+    Add this line to the `<head>` of `src/index.html`, with your production Typesense hostname:
+
+    ```html
+    <link rel="preconnect" href="https://xxx.a1.typesense.net" crossorigin>
+    ```
+
+    The browser then opens the connection to Typesense while the page loads. More details [here](/guide/search-ui-components.md#speed-up-the-first-search).
+    :::
+
 5. Create the `SearchService` that manages the InstantSearch instance:
 
     ```bash

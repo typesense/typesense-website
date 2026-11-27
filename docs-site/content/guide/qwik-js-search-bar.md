@@ -286,6 +286,16 @@ Let's create the project structure step by step. After each step, we'll show you
     - `num_typos`: Allow 1 typo for fuzzy matching
     - `sort_by`: Sort results by popularity (ratings count)
 
+    :::tip Speed up the first search
+    Add this line to the `<head>` in `src/root.tsx`, with your production Typesense hostname:
+
+    ```tsx
+    <link rel="preconnect" href="https://xxx.a1.typesense.net" crossOrigin="anonymous" />
+    ```
+
+    The browser then opens the connection to Typesense while the page loads. More details [here](/guide/search-ui-components.md#speed-up-the-first-search).
+    :::
+
 5. Create the types directory and Book type:
 
     ```bash

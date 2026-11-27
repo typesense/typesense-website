@@ -245,6 +245,16 @@ Let's create the project structure step by step. After each step, we'll show you
    Solid.js with Vite uses `import.meta.env` for environment variables, and public variables must be prefixed with `VITE_`.
    :::
 
+   :::tip Speed up the first search
+   Add this line to the `<head>` of `index.html`, with your production Typesense hostname:
+
+   ```html
+   <link rel="preconnect" href="https://xxx.a1.typesense.net" crossorigin>
+   ```
+
+   The browser then opens the connection to Typesense while the page loads. More details [here](/guide/search-ui-components.md#speed-up-the-first-search).
+   :::
+
 4. Create the components directory and files:
 
    ```bash

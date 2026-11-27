@@ -503,6 +503,16 @@ Let's create the project structure step by step. After each step, we'll show you
 
    This is the main page that brings together all the required components. The `BookSearch` component is imported and rendered directly in the page.
 
+   :::tip Speed up the first search
+   Add this line to the `<head>` in `src/pages/index.astro`, with your production Typesense hostname:
+
+   ```html
+   <link rel="preconnect" href="https://xxx.a1.typesense.net" crossorigin>
+   ```
+
+   The browser then opens the connection to Typesense while the page loads. More details [here](/guide/search-ui-components.md#speed-up-the-first-search).
+   :::
+
 9. Run the application:
 
    ```bash

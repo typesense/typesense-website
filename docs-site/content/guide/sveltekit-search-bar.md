@@ -228,6 +228,16 @@ Let's create the project structure step by step. After each step, we'll show you
 
    This config file creates a reusable adapter that connects your SvelteKit application to your Typesense backend. It can take in a bunch of additional search parameters like sort by, number of typos, etc.
 
+   :::tip Speed up the first search
+   Add this line to the `<head>` of `src/app.html`, with your production Typesense hostname:
+
+   ```html
+   <link rel="preconnect" href="https://xxx.a1.typesense.net" crossorigin>
+   ```
+
+   The browser then opens the connection to Typesense while the page loads. More details [here](/guide/search-ui-components.md#speed-up-the-first-search).
+   :::
+
 4. Create the search service in `src/lib/searchService.svelte.ts`:
 
    ```typescript
