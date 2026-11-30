@@ -108,22 +108,20 @@ typesense.analytics.rules.create(rule)
 
 ```go
 // Analytics rules need typesense-go v4 (module github.com/typesense/typesense-go/v4).
-rules := []*api.AnalyticsRuleCreate{
-  {
-    Name:       "homepage_popular_queries",
-    Type:       api.AnalyticsRuleCreateTypePopularQueries,
-    Collection: "products",
-    EventType:  "search",
-    RuleTag:    pointer.String("homepage"),
-    Params: &api.AnalyticsRuleCreateParams{
-      DestinationCollection: pointer.String("product_queries"),
-      Limit:                 pointer.Int(100),
-      CaptureSearchRequests: pointer.True(),
-    },
+rule := &api.AnalyticsRuleCreate{
+  Name:       "homepage_popular_queries",
+  Type:       api.AnalyticsRuleTypePopularQueries,
+  Collection: "products",
+  EventType:  "search",
+  RuleTag:    pointer.String("homepage"),
+  Params: &api.AnalyticsRuleCreateParams{
+    DestinationCollection: pointer.String("product_queries"),
+    Limit:                 pointer.Int(100),
+    CaptureSearchRequests: pointer.True(),
   },
 }
 
-_, err := client.Analytics().Rules().Create(context.Background(), rules)
+_, err := client.Analytics().Rules().Create(context.Background(), rule)
 _ = err
 ```
 
@@ -237,7 +235,7 @@ typesense.analytics.rules.create(rules)
 rules := []*api.AnalyticsRuleCreate{
   {
     Name:       "homepage_popular_queries",
-    Type:       api.AnalyticsRuleCreateTypePopularQueries,
+    Type:       api.AnalyticsRuleTypePopularQueries,
     Collection: "products",
     EventType:  "search",
     RuleTag:    pointer.String("homepage"),
@@ -249,7 +247,7 @@ rules := []*api.AnalyticsRuleCreate{
   },
   {
     Name:       "homepage_nohits_queries",
-    Type:       api.AnalyticsRuleCreateTypeNohitsQueries,
+    Type:       api.AnalyticsRuleTypeNohitsQueries,
     Collection: "products",
     EventType:  "search",
     RuleTag:    pointer.String("homepage"),
@@ -260,7 +258,7 @@ rules := []*api.AnalyticsRuleCreate{
   },
 }
 
-_, err := client.Analytics().Rules().Create(context.Background(), rules)
+_, err := client.Analytics().Rules().CreateMany(context.Background(), rules)
 _ = err
 ```
 
@@ -479,25 +477,21 @@ typesense.analytics.rules[rule_name].update(rule_configuration)
   <template v-slot:Go>
 
 ```go
-// typesense-go v4 has no rule upsert: Rules().Create is rejected with "Rule already exists"
-// if the rule is already there. Change an existing rule with client.Analytics().Rule(name).Update(...).
-rules := []*api.AnalyticsRuleCreate{
-  {
-    Name:       "product_queries_aggregation",
-    Type:       api.AnalyticsRuleCreateTypePopularQueries,
-    Collection: "products",
-    EventType:  "search",
-    Params: &api.AnalyticsRuleCreateParams{
-      DestinationCollection: pointer.String("product_queries"),
-      ExpandQuery:           pointer.False(),
-      Limit:                 pointer.Int(1000),
-      CaptureSearchRequests: pointer.True(),
-    },
+ruleName := "product_queries_aggregation"
+ruleConfiguration := &api.AnalyticsRuleCreate{
+  Name:       ruleName,
+  Type:       api.AnalyticsRuleTypePopularQueries,
+  Collection: "products",
+  EventType:  "search",
+  Params: &api.AnalyticsRuleCreateParams{
+    DestinationCollection: pointer.String("product_queries"),
+    ExpandQuery:           pointer.False(),
+    Limit:                 pointer.Int(1000),
+    CaptureSearchRequests: pointer.True(),
   },
 }
 
-_, err := client.Analytics().Rules().Create(context.Background(), rules)
-_ = err
+client.Analytics().Rules().Upsert(context.Background(), ruleName, ruleConfiguration)
 ```
 
   </template>
@@ -617,21 +611,19 @@ typesense.analytics.rules.create(rule)
   <template v-slot:Go>
 
 ```go
-rules := []*api.AnalyticsRuleCreate{
-  {
-    Name:       "product_queries_aggregation",
-    Type:       api.AnalyticsRuleCreateTypePopularQueries,
-    Collection: "products",
-    EventType:  "search",
-    Params: &api.AnalyticsRuleCreateParams{
-      DestinationCollection: pointer.String("product_queries"),
-      Limit:                 pointer.Int(1000),
-      CaptureSearchRequests: pointer.False(),
-    },
+rule := &api.AnalyticsRuleCreate{
+  Name:       "product_queries_aggregation",
+  Type:       api.AnalyticsRuleTypePopularQueries,
+  Collection: "products",
+  EventType:  "search",
+  Params: &api.AnalyticsRuleCreateParams{
+    DestinationCollection: pointer.String("product_queries"),
+    Limit:                 pointer.Int(1000),
+    CaptureSearchRequests: pointer.False(),
   },
 }
 
-_, err := client.Analytics().Rules().Create(context.Background(), rules)
+_, err := client.Analytics().Rules().Create(context.Background(), rule)
 _ = err
 ```
 
@@ -1149,23 +1141,19 @@ typesense.analytics.rules[rule_name].update(rule_configuration)
   <template v-slot:Go>
 
 ```go
-// typesense-go v4 has no rule upsert: Rules().Create is rejected with "Rule already exists"
-// if the rule is already there. Change an existing rule with client.Analytics().Rule(name).Update(...).
-rules := []*api.AnalyticsRuleCreate{
-  {
-    Name:       "product_no_hits",
-    Type:       api.AnalyticsRuleCreateTypeNohitsQueries,
-    Collection: "products",
-    EventType:  "search",
-    Params: &api.AnalyticsRuleCreateParams{
-      DestinationCollection: pointer.String("no_hits_queries"),
-      Limit:                 pointer.Int(1000),
-    },
+ruleName := "product_no_hits"
+ruleConfiguration := &api.AnalyticsRuleCreate{
+  Name:       ruleName,
+  Type:       api.AnalyticsRuleTypeNohitsQueries,
+  Collection: "products",
+  EventType:  "search",
+  Params: &api.AnalyticsRuleCreateParams{
+    DestinationCollection: pointer.String("no_hits_queries"),
+    Limit:                 pointer.Int(1000),
   },
 }
 
-_, err := client.Analytics().Rules().Create(context.Background(), rules)
-_ = err
+client.Analytics().Rules().Upsert(context.Background(), ruleName, ruleConfiguration)
 ```
 
   </template>
@@ -1282,24 +1270,20 @@ typesense.analytics.rules[rule_name].update(rule_configuration)
 <template v-slot:Go>
 
 ```go
-// typesense-go v4 has no rule upsert: Rules().Create is rejected with "Rule already exists"
-// if the rule is already there. Change an existing rule with client.Analytics().Rule(name).Update(...).
-rules := []*api.AnalyticsRuleCreate{
-  {
-    Name:       "product_clicks",
-    Type:       api.AnalyticsRuleCreateTypeCounter,
-    Collection: "products",
-    EventType:  "click",
-    Params: &api.AnalyticsRuleCreateParams{
-      DestinationCollection: pointer.String("products"),
-      CounterField:          pointer.String("popularity"),
-      Weight:                pointer.Int(1),
-    },
+ruleName := "product_clicks"
+ruleConfiguration := &api.AnalyticsRuleCreate{
+  Name:       ruleName,
+  Type:       api.AnalyticsRuleTypeCounter,
+  Collection: "products",
+  EventType:  "click",
+  Params: &api.AnalyticsRuleCreateParams{
+    DestinationCollection: pointer.String("products"),
+    CounterField:          pointer.String("popularity"),
+    Weight:                pointer.Int(1),
   },
 }
 
-_, err := client.Analytics().Rules().Create(context.Background(), rules)
-_ = err
+client.Analytics().Rules().Upsert(context.Background(), ruleName, ruleConfiguration)
 ```
 
   </template>
@@ -1537,7 +1521,7 @@ typesense.analytics.rules.create(rules)
 rules := []*api.AnalyticsRuleCreate{
   {
     Name:       "product_clicks",
-    Type:       api.AnalyticsRuleCreateTypeCounter,
+    Type:       api.AnalyticsRuleTypeCounter,
     Collection: "products",
     EventType:  "click",
     Params: &api.AnalyticsRuleCreateParams{
@@ -1548,7 +1532,7 @@ rules := []*api.AnalyticsRuleCreate{
   },
   {
     Name:       "products_purchases",
-    Type:       api.AnalyticsRuleCreateTypeCounter,
+    Type:       api.AnalyticsRuleTypeCounter,
     Collection: "products",
     EventType:  "conversion",
     Params: &api.AnalyticsRuleCreateParams{
@@ -1559,7 +1543,7 @@ rules := []*api.AnalyticsRuleCreate{
   },
 }
 
-_, err := client.Analytics().Rules().Create(context.Background(), rules)
+_, err := client.Analytics().Rules().CreateMany(context.Background(), rules)
 _ = err
 ```
 
@@ -1841,19 +1825,15 @@ typesense.analytics.rules[rule_name].update(rule_configuration)
   <template v-slot:Go>
 
 ```go
-// typesense-go v4 has no rule upsert: Rules().Create is rejected with "Rule already exists"
-// if the rule is already there. Change an existing rule with client.Analytics().Rule(name).Update(...).
-rules := []*api.AnalyticsRuleCreate{
-  {
-    Name:       "product_events_log",
-    Type:       api.AnalyticsRuleCreateTypeLog,
-    Collection: "products",
-    EventType:  "click",
-  },
+ruleName := "product_events_log"
+ruleConfiguration := &api.AnalyticsRuleCreate{
+  Name:       ruleName,
+  Type:       api.AnalyticsRuleTypeLog,
+  Collection: "products",
+  EventType:  "click",
 }
 
-_, err := client.Analytics().Rules().Create(context.Background(), rules)
-_ = err
+client.Analytics().Rules().Upsert(context.Background(), ruleName, ruleConfiguration)
 ```
 
   </template>
@@ -2017,15 +1997,10 @@ typesense.analytics.rules.retrieve.select { |rule| rule['rule_tag'] == 'homepage
 
 ```go
 // Retrieve all rules
-client.Analytics().Rules().Retrieve(context.Background())
+client.Analytics().Rules().Retrieve(context.Background(), nil)
 
-// Optionally filter by rule_tag: Rules().Retrieve takes no filter, so filter the result
-allRules, _ := client.Analytics().Rules().Retrieve(context.Background())
-for _, rule := range allRules {
-  if rule.RuleTag != nil && *rule.RuleTag == "homepage" {
-    // use rule
-  }
-}
+// Optionally filter by rule_tag
+client.Analytics().Rules().Retrieve(context.Background(), &api.RetrieveAnalyticsRulesParams{RuleTag: pointer.String("homepage")})
 ```
 
   </template>
