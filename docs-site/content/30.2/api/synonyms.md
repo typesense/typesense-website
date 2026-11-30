@@ -706,8 +706,14 @@ client.synonymSet("tech-synonyms").upsert(synonymSet);
   <template v-slot:Go>
 
 ```go
-// typesense-go has no synonym set item methods (checked up to v4.0.0-alpha2): add the item to the set and upsert the whole set.
-client.SynonymSet("tech-synonyms").Upsert(context.Background(), synonymSet)
+synonymItem := &api.SynonymItemUpsertSchema{
+  Root:     pointer.String("smart phone"),
+  Synonyms: []string{"iphone", "android"},
+}
+
+// Creates/updates a synonym set called `tech-synonyms`
+client.SynonymSet("tech-synonyms").Item("smart-phone-synonyms").Upsert(context.Background(), synonymItem)
+
 ```
 
   </template>
@@ -776,8 +782,7 @@ SynonymSetCreateSchema synonymSet = client.synonymSet("tech-synonyms").retrieve(
   <template v-slot:Go>
 
 ```go
-// typesense-go has no synonym set item methods (checked up to v4.0.0-alpha2): retrieve the whole set and read its items.
-synonymSet, err := client.SynonymSet("tech-synonyms").Retrieve(context.Background())
+synonymItem, err := client.SynonymSet("tech-synonyms").Item("smart-phone-synonyms").Retrieve(context.Background())
 ```
 
   </template>
@@ -841,8 +846,7 @@ SynonymSetCreateSchema synonymSet = client.synonymSet("tech-synonyms").retrieve(
   <template v-slot:Go>
 
 ```go
-// typesense-go has no synonym set item methods (checked up to v4.0.0-alpha2): retrieve the whole set and read its items.
-synonymSet, err := client.SynonymSet("tech-synonyms").Retrieve(context.Background())
+synonymItem, err := client.SynonymSet("tech-synonyms").Items().Retrieve(context.Background())
 ```
 
   </template>
@@ -902,7 +906,7 @@ client.synonym_sets['tech-synonyms'].delete_item('smart-phone-synonyms')
   <template v-slot:Go>
 
 ```go
-// typesense-go has no synonym set item methods (checked up to v4.0.0-alpha2): upsert the set without the item instead.
+client.SynonymSet("tech-synonyms").Item("smart-phone-synonyms").Delete(context.Background())
 ```
 
   </template>
