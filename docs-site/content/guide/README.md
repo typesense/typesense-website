@@ -1,6 +1,6 @@
 ---
 title: "Get Started with Typesense: Quickstart and Tutorials"
-description: "Get your first Typesense search running: give a prompt to your AI agent, scaffold an app with create-typesense-app, or follow the guides."
+description: "Get your first Typesense search running: give a prompt to your AI agent, or follow the guides step by step."
 sidebarDepth: 1
 ---
 
@@ -13,7 +13,7 @@ For a detailed dive into the Typesense API, refer to our <RouterLink :to="`/${$s
 
 Before you dive in, skim through Typesense's [key use cases](../overview/use-cases.md) (it's much more than full text search) and [live demos](../overview/demos.md). If you're switching over from Algolia, follow our [Migrating from Algolia](./migrating-from-algolia.md) guide, and for documentation site search, follow the [DocSearch](./docsearch.md) guide.
 
-Here are a few ways to get your first Typesense search up and running, depending on how hands-on you'd like to be.
+Here are a couple of ways to get your first Typesense search up and running, depending on how hands-on you'd like to be.
 
 ## Option 1: Use an AI agent
 
@@ -49,23 +49,9 @@ running, don't change it or its data.
 **Prefer Typesense Cloud?** Connect your agent to our [Typesense Cloud MCP server](./typesense-cloud/mcp-server.md), and it can spin up a cluster, index your data and run searches for you. You get to choose what the agent is allowed to do when you connect it.
 :::
 
-## Option 2: Scaffold your first Typesense app
+## Option 2: Do it by hand {#quick-start}
 
-If you'd rather start from a real project that you can keep building on, [`create-typesense-app`](https://www.npmjs.com/package/create-typesense-app) is our project scaffolder. Think `create-next-app`, but with a search engine and sample data already wired in. One command starts Typesense in Docker, loads a sample dataset of about 10,000 books and generates a Next.js app with a search UI that's connected to it. So you get a working, typo-tolerant search experience end to end, and the code is yours to change from there. To create the app and start it:
-
-```bash
-npx --yes create-typesense-app@latest my-search-app --yes
-cd my-search-app
-npm run dev
-```
-
-You'll need Node.js 22 or newer, and Docker running on your machine, since that's where the CLI starts the Typesense server.
-
-Prefer a different framework, or already have a Typesense server or a Typesense Cloud cluster you'd like to use? Drop the final `--yes`, and the CLI will walk you through the options.
-
-## Option 3: Do it by hand {#quick-start}
-
-If you'd like to understand how each piece fits together, follow these articles in order. It takes a little longer than the other two options, but you'll know exactly what's happening under the hood by the end of it.
+If you'd like to understand how each piece fits together, follow these articles in order. It takes a little longer than handing it to an agent, but you'll know exactly what's happening under the hood by the end of it.
 
 1. [Install Typesense](./install-typesense.md)
 2. [Install a Client Library](./installing-a-client.md)
