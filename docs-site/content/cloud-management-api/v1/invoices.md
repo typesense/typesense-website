@@ -118,7 +118,7 @@ curl -X GET --location "https://cloud.typesense.org/api/v1/invoices/inv_abc123de
   },
   "line_items": [
     {
-      "description": "Node -- 0197kdlrfsubahw4p -- 4 GB RAM, 2 vCPUs, GPU:No, HiPerfDisk:No, HA:Yes, SDN:3 Regions, LoadBalanced:No, Oregon (per node hour)",
+      "description": "Node -- 0197kdlrfsubahw4p (acme-production) -- 4 GB RAM, 2 vCPUs, GPU:No, HiPerfDisk:No, HA:Yes, SDN:3 Regions, LoadBalanced:No, Oregon (per node hour)",
       "unit_price_cents": 2500,
       "quantity": 720,
       "price_cents": 1800000,
@@ -126,6 +126,7 @@ curl -X GET --location "https://cloud.typesense.org/api/v1/invoices/inv_abc123de
       "price_tier_id": "59e21f1e-ccf8-11f1-baf2-d6db8e0b3c14",
       "parameters": {
         "cluster_id": "0197kdlrfsubahw4p",
+        "cluster_name": "acme-production",
         "memory_option": "4_gb",
         "vcpu_option": "2_vcpus",
         "gpu_option": "no",
@@ -137,7 +138,7 @@ curl -X GET --location "https://cloud.typesense.org/api/v1/invoices/inv_abc123de
       }
     },
     {
-      "description": "Bandwidth -- 0197kdlrfsubahw4p -- 4 GB RAM, 2 vCPUs, GPU:No, HiPerfDisk:No, HA:Yes, SDN:3 Regions, LoadBalanced:No, Oregon (per GB)",
+      "description": "Bandwidth -- 0197kdlrfsubahw4p (acme-production) -- 4 GB RAM, 2 vCPUs, GPU:No, HiPerfDisk:No, HA:Yes, SDN:3 Regions, LoadBalanced:No, Oregon (per GB)",
       "unit_price_cents": 120,
       "quantity": 50,
       "price_cents": 6000,
@@ -145,6 +146,7 @@ curl -X GET --location "https://cloud.typesense.org/api/v1/invoices/inv_abc123de
       "price_tier_id": "59e1cd5c-ccf8-11f1-baf2-d6db8e0b3c14",
       "parameters": {
         "cluster_id": "0197kdlrfsubahw4p",
+        "cluster_name": "acme-production",
         "memory_option": "4_gb",
         "vcpu_option": "2_vcpus",
         "gpu_option": "no",
@@ -200,12 +202,14 @@ Each line item in an invoice has a `line_item_type` field that indicates what th
 
 | Line Item Type            | Description                       | Parameters Included                                                                                                                                                                         |
 |---------------------------|-----------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `node`                    | Cluster node usage charges        | `cluster_id`, `memory_option`, `vcpu_option`, `gpu_option`, `high_performance_disk_option`, `high_availability_option`, `search_delivery_network_option`, `load_balancing_option`, `region` |
-| `bandwidth`               | Bandwidth usage charges           | `cluster_id`, `memory_option`, `vcpu_option`, `gpu_option`, `high_performance_disk_option`, `high_availability_option`, `search_delivery_network_option`, `load_balancing_option`, `region` |
-| `backup_storage`          | [Backup](./cluster-backups.md) storage, per GB-month | `cluster_id`, `region` |
-| `extra_disk`              | [Extra disk](./cluster-configuration-changes.md#new-disk-gb-per-node) per node, per GB-month | `cluster_id`, `region` |
+| `node`                    | Cluster node usage charges        | `cluster_id`, `cluster_name`, `memory_option`, `vcpu_option`, `gpu_option`, `high_performance_disk_option`, `high_availability_option`, `search_delivery_network_option`, `load_balancing_option`, `region` |
+| `bandwidth`               | Bandwidth usage charges           | `cluster_id`, `cluster_name`, `memory_option`, `vcpu_option`, `gpu_option`, `high_performance_disk_option`, `high_availability_option`, `search_delivery_network_option`, `load_balancing_option`, `region` |
+| `backup_storage`          | [Backup](./cluster-backups.md) storage, per GB-month | `cluster_id`, `cluster_name`, `region` |
+| `extra_disk`              | [Extra disk](./cluster-configuration-changes.md#new-disk-gb-per-node) per node, per GB-month | `cluster_id`, `cluster_name`, `region` |
 | `support`                 | Support plan subscription charges | `plan_name`, `starts_at` (Unix timestamp), `ends_at` (Unix timestamp)                                                                                                                       |
 | `prepaid_credit_purchase` | Prepaid credit purchases          | None                                                                                                                                                                                        |
+
+`cluster_name` is the cluster's name, or `null` if it has none. A closed invoice keeps the names it showed when it closed, even if a cluster is renamed later. Drafts, and invoices closed before names were recorded, show the cluster's current name. A cluster your account no longer owned at that point shows `null`. The line items for one cluster are listed together.
 
 
 ## Download an invoice as a PDF
