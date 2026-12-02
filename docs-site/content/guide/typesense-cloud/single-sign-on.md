@@ -130,13 +130,20 @@ When a user you've authorized Typesense Cloud access for on your SSO platform, l
 So you don't have to explicitly provision users in Typesense Cloud each time.
 
 :::tip
-SSO-created accounts are independent from accounts that use email/password-based login, even if they share the same email address. 
+SSO-created accounts are independent from accounts that use email/password or GitHub-based login, even if they share the same email address. 
+
+A new SSO account joins your team with the roles set under "Default Roles for New Users" from your team's account page.
+It does NOT get the roles of the user's existing account.
 
 So when a user logs in via SSO, their previous email/password-based account (if they created one) would still be active.
 But you can remove those accounts from being able to access your team account, from your team's account page.
 You'll find both their SAML account and their email/pwd based account, and you want to remove the latter.
+Before you remove it, you want to give their SAML account the roles it needs.
 
 Once you do this, users will only be able to access your team account via SSO.
+
+If you're an admin switching to SSO yourself, you want to log in via SSO once, so your SAML account gets created.
+Then log back in with your existing account and give your SAML account the Administrator role.
 :::
 
 ### How to remove users
