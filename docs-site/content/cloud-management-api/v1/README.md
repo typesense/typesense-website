@@ -47,6 +47,7 @@ provision resources, manage their lifecycle, access control, etc. programmatical
 
 - [Read invoices](./invoices.md#list-all-invoices) and [download them as PDFs](./invoices.md#download-an-invoice-as-a-pdf)
 - [Read spend by month, the upcoming invoice and any prepaid credit balance](./billing-summary.md#get-billing-summary), and [switch between weekly and monthly billing](./billing-summary.md#switch-billing-cycle)
+- [List your saved cards](./payment-methods.md#list-saved-cards) and choose the [default](./payment-methods.md#set-default-card) and [backup](./payment-methods.md#set-backup-card) card
 - Read the [usage you were invoiced for](./cluster-usage-and-costs.md#list-usage), [what each cluster cost per month](./cluster-usage-and-costs.md#list-costs-by-cluster) and [current prices](./prices.md#list-prices)
 
 Once you provision a cluster via this API,
