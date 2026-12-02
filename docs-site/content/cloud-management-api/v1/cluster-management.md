@@ -498,6 +498,17 @@ It can have the following values:
 | `suspended`      | Cluster was suspended due to billing issues |
 | `terminated`     | Cluster was terminated                      |
 
+#### `incoming_copy`
+
+This is set while a [backup restore](./cluster-backups.md#restore-a-backup) or a [clone](./cluster-cloning.md) is still copying data into a new cluster, and `null` otherwise.
+The cluster stays `provisioning` or `initializing` until the copy is done. That usually takes a few minutes, and can take several hours for a large amount of data.
+
+| `incoming_copy`  | Description                                             |
+|------------------|---------------------------------------------------------|
+| `backup_restore` | A backup is being restored into the cluster             |
+| `clone`          | Another cluster's data is being copied into the cluster |
+| `null`           | No data is being copied into the cluster                |
+
 ## Get cluster options
 
 This endpoint lists the values you can use when [creating a cluster](#create-new-cluster), and which regions are available right now.
