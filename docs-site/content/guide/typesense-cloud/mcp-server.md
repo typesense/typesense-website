@@ -216,8 +216,9 @@ You can also enable or disable individual permissions. Cluster permissions are t
 - `backups:read`: list a cluster's backups and read its backup settings and their estimated cost
 - `backups:manage`: turn backups on or off, change their schedule and regions (billed) and delete backups
 - `backups:restore`: restore a backup to a new cluster (billed), or onto the backed-up cluster, replacing all of its data
-- `billing:read`: read invoices, the billing summary (prepaid credit balance, spend by month, the upcoming invoice and the billing cycle), invoiced usage, what each cluster cost per month and the saved cards
+- `billing:read`: read invoices, the billing summary (prepaid credit balance, spend by month, the upcoming invoice and the billing cycle), invoiced usage, what each cluster cost per month, the saved cards and the billing email addresses
 - `billing:manage`: switch the account between weekly and monthly billing
+- `billing_emails:manage`: change the email addresses that receive receipts (with the invoice PDF) and billing notices
 - `payment_methods:manage`: set the default and backup card and remove saved cards. Setting the default or backup card charges any unpaid invoices
 - `clusters:terminate`: terminate clusters
 
@@ -259,7 +260,7 @@ These are the tools available for your agent to use once it is connected. Agents
   - Monitoring: request logs (the access log, slow requests, top client IPs, API keys and paths, plus when each API key was last used). The access log doesn't record query strings or request bodies, so search parameters only show up in slow requests.
   - Search analytics: a collection's search insights and synonym suggestions, synonym suggestion settings and analytics rule notifications.
   - Backups: backup settings and kept backups.
-  - Billing: invoices, the billing summary, invoiced usage, costs by cluster and saved cards.
+  - Billing: invoices, the billing summary, invoiced usage, costs by cluster, saved cards and billing email addresses.
   - Webhooks: webhook endpoints and their recent deliveries, with the body that was sent and each attempt's response.
   - Events: the account's cluster events.
   - Connected apps: this agent's own connection, with the tool calls it made in the last 7 days. With `admin`, every app connected for the person who connected this agent.
@@ -272,7 +273,7 @@ These are the tools available for your agent to use once it is connected. Agents
   - Access: replaces a cluster's IP allowlist and issues, creates and revokes cluster API keys.
   - Search analytics: schedules analytics rule notifications, sets up and runs synonym suggestions and accepts or dismisses them.
   - Backups: turns backups on or off and deletes or restores them.
-  - Billing: switches the account between weekly and monthly billing, sets the default and backup card and removes saved cards.
+  - Billing: switches the account between weekly and monthly billing, sets the default and backup card, removes saved cards and changes the billing email addresses.
 - `documents`: indexes, updates, fetches, deletes, imports and exports documents.
 - `read_cluster_data` and `change_cluster_data`: everything else in the <RouterLink :to="`/${$site.themeConfig.typesenseLatestVersion}/api/`">Typesense Server API</RouterLink> by path: collections, aliases, synonyms, curation, presets, stopwords, stemming dictionaries, analytics, conversation models and natural language search models. This also covers the cluster's own `/health` and `/metrics.json`.
 - `submit_feedback`: lets the agent tell the Typesense Cloud team about a paper cut it hit, such as a tool that refused something that should work or a missing action. The team reads every submission, but nobody replies through the tool. For anything blocking you, [contact support](https://cloud-help.typesense.org/article/contact-us).

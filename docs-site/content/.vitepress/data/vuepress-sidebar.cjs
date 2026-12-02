@@ -232,6 +232,7 @@ module.exports = {
         ['/cloud-management-api/v1/invoices', 'Invoices'],
         ['/cloud-management-api/v1/billing-summary', 'Billing Summary'],
         ['/cloud-management-api/v1/payment-methods', 'Payment Methods'],
+        ['/cloud-management-api/v1/billing-emails', 'Billing Emails'],
         ['/cloud-management-api/v1/cluster-usage-and-costs', 'Cluster Usage & Costs'],
         ['/cloud-management-api/v1/prices', 'Prices'],
       ],
