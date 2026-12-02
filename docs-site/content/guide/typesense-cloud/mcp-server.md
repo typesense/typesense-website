@@ -39,6 +39,18 @@ Codex reads your project's `AGENTS.md` every turn. Add this line to it so Codex 
 For anything about my Typesense Cloud account, clusters or collections, use the typesense-cloud MCP tools.
 ```
 
+With `approval_policy = "never"`, Codex refuses to run `manage_cluster`, `documents` and `change_cluster_data` with "MCP tool call requires approval, but approval policy is never", unless its sandbox is `danger-full-access`.
+These tools are marked destructive, so Codex asks for your approval before running them, and `never` turns that request into a refusal.
+To let Codex run them, you want to add `default_tools_approval_mode` to the `typesense-cloud` entry in `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.typesense-cloud]
+url = "https://cloud.typesense.org/mcp/v1"
+default_tools_approval_mode = "approve"
+```
+
+Codex then runs every Typesense Cloud tool without asking, so only grant the connection the permissions you want it to use.
+
 **Cursor** (`mcp.json`, [MCP setup docs](https://cursor.com/docs/context/mcp)):
 
 ```json
