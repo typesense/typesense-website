@@ -25,7 +25,7 @@ Here are instructions for common agents:
 claude mcp add --transport http typesense-cloud https://cloud.typesense.org/mcp/v1
 ```
 
-Then open a new Claude Code session, type `/mcp`, select the `typesense-cloud` MCP you just added, and select "Authenticate"
+Run it in your project's folder, then open a new Claude Code session there, type `/mcp`, select the `typesense-cloud` MCP you just added, and select "Authenticate"
 
 **Codex CLI:**
 
