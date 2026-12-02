@@ -252,7 +252,7 @@ curl 'http://localhost:8108/keys' \
 By setting the `actions` scope to `["documents:search"]` and the `collections` scope to `["companies"]`, we can generate a key that is allowed to only conduct searches on the `companies` collection.
 
 :::warning
-A search key scoped to a collection also exposes data from any collection that its schema references, when that data is fetched through a [joined query](./joins.md). The key does not allow searching the referenced collection directly.
+A search key scoped to a collection can also read the documents linked to it in other collections, through a [joined query](./joins.md). That covers documents in the collections its schema references, and in the collections whose schemas reference it. Links carry on through further references. Let's say `books` references `authors`, and `authors` references `publishers`. A key scoped to `books` can then read the publishers linked to its books. The key cannot search those collections directly. So before you use it on a public page, check what every linked collection holds.
 :::
 
 #### Sample Response
