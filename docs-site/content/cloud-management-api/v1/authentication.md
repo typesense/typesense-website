@@ -13,7 +13,7 @@ If you're looking for the Typesense Server API docs, see <RouterLink :to="`/${$s
 1. Log in to Typesense Cloud
 2. Switch to the account you want to generate an API Key for, using the account switcher on the top right.
 3. Navigate to your [account page](https://cloud.typesense.org/account).
-4. Scroll all the way down, and click on the "Read More" link next to "Need programmatic access to create clusters".
+4. Under "API Access", click "Manage API Keys" in the "Cluster Management API Keys" section.
 5. On the next page, pick the key's [capabilities](#capabilities), then click "New Cluster Management API Key".
 
 Make sure you note this API Key down, as this will be the only time you'll be able to see the full API Key.
