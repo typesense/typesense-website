@@ -75,6 +75,10 @@ You can only have one cloning operation active / pending at a given time.
 | `name`                         | Optional | A name for the cloned cluster. |
 | `notification_email_addresses` | Optional | An array of email addresses that will be notified when the cloning operation completes or fails. |
 
+:::tip
+The cloned cluster starts with the source cluster's [server configuration parameters](./typesense-server-configuration-parameters.md) and [IP allowlist](./ip-allowlist.md).
+:::
+
 ### Error Responses
 
 The API returns HTTP `400` and doesn't create the cloning operation when:

@@ -168,6 +168,11 @@ curl -X DELETE --location "https://cloud.typesense.org/api/v1/clusters/<ClusterI
 }
 ```
 
+:::tip
+A [cloned cluster](./cluster-cloning.md#start-a-cloning-operation) starts with the server configuration parameters of the cluster you cloned it from.
+When you [restore a backup to a new cluster](./cluster-backups.md#restore-a-backup), it gets the values the original cluster has at the time of the restore.
+:::
+
 ## Error Responses
 
 - HTTP `400` or `422` when a parameter isn't valid.
