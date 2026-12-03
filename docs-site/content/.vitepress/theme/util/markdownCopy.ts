@@ -308,6 +308,24 @@ function transformRouterLinks(markdown: string, context: RouterLinkContext): str
   return parts.join('')
 }
 
+// root links in the source are relative to the site base, which only the HTML render adds
+function addBaseToRootLinks(markdown: string, base: string): string {
+  const basePath = base.replace(/\/$/, '')
+  if (!basePath || !/\]\(<?\//.test(markdown)) {
+    return markdown
+  }
+
+  const fencedRanges = getFencedLineRanges(markdownParser.parse(markdown, {}))
+  const rootLink = new RegExp(`(\\]\\(<?)/(?!/|${basePath.slice(1)}/)`, 'g')
+
+  return markdown
+    .split('\n')
+    .map((line, lineNumber) =>
+      isLineInFencedRange(lineNumber, fencedRanges) ? line : line.replace(rootLink, `$1${basePath}/`),
+    )
+    .join('\n')
+}
+
 function takeUntilDelimiter(value: string): number {
   return [' ', '>', '/']
     .map(delimiter => {
@@ -526,4 +544,4 @@ function analyzeMarkdownForCopy(markdown: string): MarkdownCopyAnalysis {
   }
 }
 
-export { analyzeMarkdownForCopy, stripVueMarkdownWrappers, transformRouterLinks }
+export { addBaseToRootLinks, analyzeMarkdownForCopy, stripVueMarkdownWrappers, transformRouterLinks }

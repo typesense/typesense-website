@@ -2,7 +2,12 @@ import fs from 'node:fs'
 import path from 'node:path'
 import type { SiteConfig } from 'vitepress'
 import type { Connect } from 'vite'
-import { analyzeMarkdownForCopy, stripVueMarkdownWrappers, transformRouterLinks } from './theme/util/markdownCopy'
+import {
+  addBaseToRootLinks,
+  analyzeMarkdownForCopy,
+  stripVueMarkdownWrappers,
+  transformRouterLinks,
+} from './theme/util/markdownCopy'
 import { COPY_LANGUAGE_SLUGS, getCopyLanguageByLabel, getCopyLanguageBySlug } from './theme/util/copyLanguages'
 import { filterMarkdownByCopyLanguages } from './theme/util/markdownCopyFilter'
 import { buildLlmsArtifacts, writeLlmsArtifacts } from './theme/util/llmsTxt'
@@ -39,6 +44,10 @@ const routerCtxFor = (urlPath: string) => ({
   latestVersion: typesenseLatestVersion,
   pageVersion: getPageVersion(urlPath),
 })
+
+// markdown readers resolve links against the URL, so they need the /docs base the HTML render adds
+const toAgentMarkdown = (md: string, ctx: ReturnType<typeof routerCtxFor>): string =>
+  addBaseToRootLinks(transformRouterLinks(md, ctx), BASE)
 
 const shouldFanout = (urlPath: string): boolean => {
   const version = getPageVersion(urlPath)
@@ -90,10 +99,12 @@ export function injectPageMarkdown(pageData: TypesensePageData, srcDir: string):
     if (isRedirectStub(raw)) return
     const urlPath = urlPathFor(rel)
     const ctx = routerCtxFor(urlPath)
+    // router links before the copy analysis (they can span lines), the base after it (fences hidden in <Tabs>)
     const data = analyzeMarkdownForCopy(transformRouterLinks(raw, ctx))
+    const markdown = addBaseToRootLinks(data.markdown, BASE)
 
     // base64 keeps a literal </script> from ending the inline __pageData block
-    pageData.markdown = Buffer.from(prependAgentIndex(data.markdown), 'utf-8').toString('base64')
+    pageData.markdown = Buffer.from(prependAgentIndex(markdown), 'utf-8').toString('base64')
     pageData.markdownCopyTabGroups = data.copyTabGroups.map(group => ({
       ...group,
       slots: group.slots.map(slot => ({
@@ -169,11 +180,11 @@ export function mdDevMiddleware(srcDir: string): Connect.NextHandleFunction {
         if (!label || !copyLanguages.includes(label)) return next()
         const filtered = filterMarkdownByCopyLanguages(cleaned, copyTabGroups, [label], true)
         res.setHeader('Content-Type', 'text/markdown; charset=utf-8')
-        res.end(prependAgentIndex(transformRouterLinks(filtered, ctx)))
+        res.end(prependAgentIndex(toAgentMarkdown(filtered, ctx)))
         return
       }
 
-      const markdown = transformRouterLinks(stripVueMarkdownWrappers(raw), ctx)
+      const markdown = toAgentMarkdown(stripVueMarkdownWrappers(raw), ctx)
       res.setHeader('Content-Type', 'text/markdown; charset=utf-8')
       res.end(prependAgentIndex(markdown))
     } catch (error) {
@@ -249,7 +260,7 @@ export function generateMarkdownArtifacts(siteConfig: SiteConfig): void {
       const urlPath = urlPathFor(rel)
       const ctx = routerCtxFor(urlPath)
       const { markdown: cleaned, copyTabGroups, copyLanguages } = analyzeMarkdownForCopy(raw)
-      const baseMarkdown = transformRouterLinks(cleaned, ctx)
+      const baseMarkdown = toAgentMarkdown(cleaned, ctx)
 
       cleanedByPath.set(urlPath, baseMarkdown)
       pageVersionByPath.set(urlPath, ctx.pageVersion)
@@ -266,7 +277,7 @@ export function generateMarkdownArtifacts(siteConfig: SiteConfig): void {
         const descriptor = getCopyLanguageByLabel(language)
         if (!descriptor) continue
         const filtered = filterMarkdownByCopyLanguages(cleaned, copyTabGroups, [language], true)
-        const variantMarkdown = transformRouterLinks(filtered, ctx)
+        const variantMarkdown = toAgentMarkdown(filtered, ctx)
         writeWithLatestAlias(urlPath, prependAgentIndex(variantMarkdown), p =>
           p.endsWith('/')
             ? path.join(outDir, p, `README.${descriptor.slug}.md`)
@@ -311,7 +322,7 @@ function collectLlmsData(srcDir: string): LlmsData {
       if (isRedirectStub(raw)) continue
       const urlPath = urlPathFor(rel)
       const ctx = routerCtxFor(urlPath)
-      const baseMarkdown = transformRouterLinks(analyzeMarkdownForCopy(raw).markdown, ctx)
+      const baseMarkdown = toAgentMarkdown(analyzeMarkdownForCopy(raw).markdown, ctx)
       const fm = parseFrontmatter(raw)
 
       cleanedByPath.set(urlPath, baseMarkdown)
