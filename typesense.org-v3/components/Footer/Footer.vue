@@ -18,6 +18,7 @@ const pages = [
   { name: "Roadmap", link: `https://github.com/orgs/typesense/projects/1` },
   { name: "Pricing", link: "https://cloud.typesense.org/pricing" },
   { name: "Blog", link: `${runtimeConfig.public.baseUrl}/blog` },
+  { name: "Learn Search", link: `${runtimeConfig.public.baseUrl}/learn/` },
   {
     name: "Compare Search Engines",
     link: "/typesense-vs-algolia-vs-elasticsearch-vs-meilisearch/",

@@ -16,6 +16,18 @@ If you prefer a video walk-through, here are two videos where a member of our co
 - [Building a Search App in React.js using Typesense, Next.js & Tailwind CSS](https://www.youtube.com/watch?v=cIU19iA8I7U)
 - [Exploring Typesense, a lightning-fast, open source search engine](https://www.youtube.com/watch?v=kwtHOkf7Jdg)
 
+:::tip
+**Want to scaffold a search UI in one command?** [`create-typesense-app`](https://www.npmjs.com/package/create-typesense-app) is our project scaffolder. Think `create-next-app`, but with a search engine and sample data already wired in. You pick from a growing list of frontend frameworks (or plain JavaScript), and it starts Typesense in Docker, indexes about 10,000 books and generates an app that uses InstantSearch with the typesense-instantsearch-adapter. So you get a search box, results with cover images and an author filter, and the code is yours to change from there. To create a Next.js app and start the development server:
+
+```bash
+npx --yes create-typesense-app@latest my-search-app --template nextjs --yes
+cd my-search-app
+npm run dev
+```
+
+You'll need Node.js 22 or newer, and Docker running on your machine, since that's where the CLI starts the Typesense server. Prefer a different framework, or already have a Typesense server or a [Typesense Cloud](https://cloud.typesense.org/) cluster you'd like to use? Drop the final `--yes`, and the CLI will walk you through the options.
+:::
+
 ### With a package manager
 
 If you are already using a package manager like npm or yarn, here's how to add Instantsearch to your app:
