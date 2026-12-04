@@ -972,8 +972,9 @@ curl -H "X-TYPESENSE-API-KEY: ${TYPESENSE_API_KEY}" \
 </Tabs>
 
 When a collection is dropped, the disk space it used is freed only when the on-disk database is next compacted.
-By default, Typesense runs this compaction every 7 days (configurable via the `--db-compaction-interval` server parameter),
-and you can also trigger it on demand via the [API](../api/cluster-operations.md#compacting-the-on-disk-database).
+By default, Typesense compacts on-disk data older than 30 days, so the space usually comes back within about 30 days.
+To free it sooner, set a compaction interval with the `--db-compaction-interval` server parameter (in seconds),
+or trigger a compaction on demand via the [API](../api/cluster-operations.md#compacting-the-on-disk-database).
 
 If you drop collections frequently, for example when you reindex into a new collection every day and drop the previous one,
 you want to set `compact_store=true` when you drop each collection.
