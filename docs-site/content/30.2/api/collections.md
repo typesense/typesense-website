@@ -839,7 +839,7 @@ CollectionResponse[] collectionResponses = client.collections().retrieve();
   <template v-slot:Go>
 
 ```go
-client.Collections().Retrieve(context.Background())
+client.Collections().Retrieve(context.Background(), nil)
 ```
 
   </template>

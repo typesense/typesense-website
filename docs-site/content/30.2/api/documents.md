@@ -529,7 +529,7 @@ documents := []interface{}{
 }
 
 params := &api.ImportDocumentsParams{
-  Action:    pointer.Any(api.Create),
+  Action:    pointer.Any(api.IndexActionCreate),
 }
 
 // IMPORTANT: Be sure to increase connectionTimeoutSeconds to at least 5 minutes or more for imports,
@@ -848,7 +848,7 @@ document := struct {
 }
 
 client.Collection("titles").Documents().Create(context.Background(), document, &api.DocumentIndexParameters{
-  DirtyValues: pointer.Any(api.CoerceOrReject),
+  DirtyValues: pointer.Any(api.DirtyValuesCoerceOrReject),
 })
 ```
 
@@ -1001,7 +1001,7 @@ client.collections("books").documents().import_(data.toString(), queryParameters
 
 ```go
 params := &api.ImportDocumentsParams{
-	Action: pointer.Any(api.Create),
+	Action: pointer.Any(api.IndexActionCreate),
 }
 documentsInJsonl, err := os.Open("documents.jsonl")
 // defer close, error handling ...
