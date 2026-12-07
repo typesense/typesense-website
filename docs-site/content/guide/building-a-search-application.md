@@ -760,7 +760,7 @@ client.collections['books'].documents.search(search_parameters)
 SearchParameters searchParameters = new SearchParameters()
                                                 .q("experyment")
                                                 .addQueryByItem("title")
-                                                .addFacetByItem("authors_facet")
+                                                .addFacetByItem("authors")
                                                 .addSortByItem("average_rating:desc");
 SearchResult searchResult = client.collections("books").documents().search(searchParameters);
 ```

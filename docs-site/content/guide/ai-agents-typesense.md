@@ -373,23 +373,19 @@ Query with source filtering:
 
 ```shell
 # Search code docs only
-curl 'http://localhost:8108/collections/knowledge_unified/documents/search' \
+curl -G 'http://localhost:8108/collections/knowledge_unified/documents/search' \
   -H "X-TYPESENSE-API-KEY: ${TYPESENSE_API_KEY}" \
-  -d '{
-    "q": "authentication implementation",
-    "query_by": "content,embedding",
-    "filter_by": "source_type:code && language:typescript",
-    "per_page": 20
-  }'
+  --data-urlencode 'q=authentication implementation' \
+  --data-urlencode 'query_by=content,embedding' \
+  --data-urlencode 'filter_by=source_type:code && language:typescript' \
+  --data-urlencode 'per_page=20'
 
 # Search across all sources
-curl 'http://localhost:8108/collections/knowledge_unified/documents/search' \
+curl -G 'http://localhost:8108/collections/knowledge_unified/documents/search' \
   -H "X-TYPESENSE-API-KEY: ${TYPESENSE_API_KEY}" \
-  -d '{
-    "q": "how to deploy",
-    "query_by": "content,embedding",
-    "per_page": 20
-  }'
+  --data-urlencode 'q=how to deploy' \
+  --data-urlencode 'query_by=content,embedding' \
+  --data-urlencode 'per_page=20'
 ```
 
 ### Pattern 4: Voice Agent with Typo Tolerance
@@ -397,15 +393,14 @@ curl 'http://localhost:8108/collections/knowledge_unified/documents/search' \
 For agents processing voice input:
 
 ```shell
-# Voice transcript search with typo tolerance
-curl 'http://localhost:8108/collections/knowledge_unified/documents/search' \
+# Voice transcript search with typo tolerance:
+# "databse" is misspelled, and num_typos=2 allows up to 2 character edits
+curl -G 'http://localhost:8108/collections/knowledge_unified/documents/search' \
   -H "X-TYPESENSE-API-KEY: ${TYPESENSE_API_KEY}" \
-  -d '{
-    "q": "show me the databse config",  # "database" misspelled
-    "query_by": "content,embedding",
-    "num_typos": 2,  # Allow up to 2 character edits
-    "per_page": 10
-  }'
+  --data-urlencode 'q=show me the databse config' \
+  --data-urlencode 'query_by=content,embedding' \
+  --data-urlencode 'num_typos=2' \
+  --data-urlencode 'per_page=10'
 ```
 
 ### Pattern 5: Project-Specific Context (AGENTS.md Pattern)
