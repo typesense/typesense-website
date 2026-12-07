@@ -223,6 +223,10 @@ curl --get --location "https://cloud.typesense.org/api/v1/account/cluster-costs"
         {
           "cluster_id": "0197kdlrfsubahw4p",
           "name": "products-prod",
+          "tags": {
+            "client": "acme",
+            "env": "prod"
+          },
           "compute_cents": 36000,
           "bandwidth_cents": 1250,
           "backup_storage_cents": 860,
@@ -232,6 +236,7 @@ curl --get --location "https://cloud.typesense.org/api/v1/account/cluster-costs"
         {
           "cluster_id": "x8n2kq0wd1mfz7b3c",
           "name": null,
+          "tags": {},
           "compute_cents": 5200,
           "bandwidth_cents": 0,
           "backup_storage_cents": 0,
@@ -251,6 +256,10 @@ curl --get --location "https://cloud.typesense.org/api/v1/account/cluster-costs"
         {
           "cluster_id": "0197kdlrfsubahw4p",
           "name": "products-prod",
+          "tags": {
+            "client": "acme",
+            "env": "prod"
+          },
           "compute_cents": 20500,
           "bandwidth_cents": 900,
           "backup_storage_cents": 0,
@@ -289,6 +298,7 @@ So the clusters' `total_cents` plus `other_charges_cents` add up to the month's 
 |------------------------|---------------------------------------------------------------------------------------------------------|
 | `cluster_id`           | The cluster ID.                                                                                         |
 | `name`                 | The cluster's current name. `null` when it has no name, or has since been transferred to another account. |
+| `tags`                 | The cluster's current [tags](cluster-management.md#tags). `{}` when it has none, or has since been transferred to another account. |
 | `compute_cents`        | The cluster's share of the month's charges for node-hours.                                              |
 | `bandwidth_cents`      | The cluster's share for outbound bandwidth.                                                             |
 | `backup_storage_cents` | The cluster's share for [backup](cluster-backups.md#billing) storage.                                    |
