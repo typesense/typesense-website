@@ -302,7 +302,7 @@ The collection names can contain regular expressions. For example, if you have m
 | collections  | yes       | List of collections that this key is scoped to. Supports regex. Eg: `coll.*` will match all collections that have "coll" in their name.                                                                               |
 | description  | yes       | Internal description to identify what the key is for                                                                                                                                                                  |
 | value        | no        | By default Typesense will auto-generate a random key for you, when this parameter is not specified. If you need to use a particular string as the key, you can mention it using this parameter when creating the key. |
-| expires_at   | no        | [Unix timestamp](https://www.epochconverter.com/) until which the key is valid.                                                                                                                                       |
+| expires_at   | no        | [Unix timestamp](https://www.epochconverter.com/) in seconds until which the key is valid. Eg: `1906054106`                                                                                                           |
 | autodelete   | no        | Automatically purge expired keys. This happens hourly. Default: `false`                                                                                                                                               |
 
 ### Sample actions
@@ -887,7 +887,7 @@ OW9DYWZGS1Q1RGdSbmo0S1QrOWxhbk9PL2kxbTU1eXA3bCthdmE5eXJKRT1STjIzeyJmaWx0ZXJfYnki
   </template>
 </Tabs>
 
-You can also set a custom `expires_at` for a scoped API key. The expiration for a scoped API key should be less than the expiration of the parent API key with which it is generated.
+You can also set a custom `expires_at` (a Unix timestamp in seconds) for a scoped API key. The expiration for a scoped API key should be less than the expiration of the parent API key with which it is generated.
 
 :::warning
 If you have documents in a collection that only a certain subset of users should have access to, remember to never expose your main search key client-side, since exposing the main search key will allow users to query all documents without your embedded search parameters / filters.
