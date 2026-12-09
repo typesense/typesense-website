@@ -605,6 +605,15 @@ Therefore, it's **crucial** to treat the referenced collections as a group, i.e.
 via an alias update, you must reindex all the related collections simultaneously. This will guarantee that the internal IDs 
 remain in sync across all the collections involved in the join operation.
 
+## Mutual references
+
+Two collections can't reference each other.
+Creating a collection whose reference field points to a collection that already references it returns an HTTP 400.
+The same applies to an [alias update](#using-aliases-with-joins).
+
+You only need a reference field on one side.
+In the [One-to-One relation](#one-to-one-relation) example, only `books` has a reference field, and you can search `authors` and join `books` via `filter_by`.
+
 ## Left Join
 
 By default, Typesense performs inner join. To perform left join,
