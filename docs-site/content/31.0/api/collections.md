@@ -448,6 +448,7 @@ string, then the next document that contains the field named `title` will be exp
 | type          | yes      | The data type of the field (see the section below for a list of types).                                                                    |
 | facet         | no       | Enables faceting on the field. Default: `false`.                                                                                           |
 | optional      | no       | When set to `true`, the field can have empty, null or missing values. Default: `false`.                                                    |
+| track_missing_values | no | When set to `true`, Typesense will keep track of the documents where this field is missing or `null`, so you can [filter on them](./search.md#filter_by) with `field: _missing`. You can only set this on optional fields that are indexed. Default: `false`. |
 | index         | no       | When set to `false`, the field will not be indexed in **any** in-memory index (e.g. search/sort/filter/facet).  Default: `true`.           |
 | store         | no       | When set to `false`, the field value will not be stored on disk.  Default: `true`.                                                         |
 | sort          | no       | When set to `true`, the field will be sortable.  Default: `true` for numbers, `false` otherwise.                                           |
