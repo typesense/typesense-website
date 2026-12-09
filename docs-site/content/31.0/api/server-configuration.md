@@ -105,6 +105,7 @@ Command line arguments can be passed to the server as `--parameter=value`.
 | `--filter-by-max-ops` | false    | Maximum number of operators permitted in `filter_by` clause. Default: `100` |
 | `--max-per-page`      | false    | Max number of hits permitted per page. Default: `250`                       |
 | `--max-group-limit`   | false    | Max value of `group_limit` permitted when using `group_by`. Default: `99`   |
+| `--max-query-len`     | false    | Maximum number of characters (Unicode code points) in a search query. Longer queries are truncated to this length before the search runs. Default: `0` (disabled) |
 
 ### On-Disk DB Fine Tuning
 
