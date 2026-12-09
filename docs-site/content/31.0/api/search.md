@@ -515,6 +515,17 @@ For example, if we have a `shoes` collection and if we wish to rank all `Nike` s
 There can be as many expressions as needed in the `_eval` and each of those expressions can be as complex as
 standard `filter_by` expressions.
 
+`_eval` gives a record the score of the first expression it matches, in the order they're listed (`mode: first_match`).
+To add up the scores of all the expressions a record matches, use `mode: sum`:
+
+```json
+{
+  "sort_by": "_eval([ (brand:Nike):3, (on_sale:true):2, (in_stock:true):1 ], mode: sum):desc"
+}
+```
+
+So a Nike shoe that's on sale and in stock gets a score of `6`, and a Nike shoe that's only in stock gets `4`.
+
 ### Sorting null, empty or missing values
 
 For optional numerical fields, missing or `null` values are always sorted to the end _regardless_ of the sort order.
