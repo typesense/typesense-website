@@ -113,6 +113,10 @@ curl "http://localhost:8108/collections" -X POST \
   </template>
 </Tabs>
 
+Create the dictionary before you index documents. Typesense applies a dictionary at two points: to a document's words when it indexes the document, and to search terms on every search. So a search for a dictionary word can miss documents indexed before the dictionary existed, or before that word was added to it.
+
+To apply a new or changed dictionary to documents already indexed, [drop the field and add it back](./collections.md#modifying-an-existing-field) with the same `stem_dictionary`.
+
 :::tip Understanding Stemming Options
 When configuring a field for stemming:
 
@@ -121,12 +125,6 @@ When configuring a field for stemming:
 1. When explicitly configuring both options on the same field, dictionary stemming takes precedence
 
 When you specify only `stem_dictionary` in your configuration, you'll notice `"stem": true` appears automatically in your schema because the system enables basic stemming by default when dictionary stemming is configured.
-:::
-
-:::warning NOTE
-A dictionary is applied to a document's words once, when the document is indexed, and to search terms on every search. So a search for a dictionary word can miss documents indexed before the dictionary existed, or before that word was added to it.
-
-Create the dictionary before you index documents. To apply a new or changed dictionary to documents already indexed, [drop the field and add it back](./collections.md#modifying-an-existing-field) with the same `stem_dictionary`.
 :::
 
 ### Managing Dictionaries
