@@ -1,6 +1,6 @@
 ---
 title: "Image Search API with CLIP Embeddings"
-description: "Index and search images using Typesense built-in CLIP model. Search by text description or find visually similar images via embedding-based KNN."
+description: "Index and search images using Typesense built-in CLIP and SigLIP models. Search by text description or find visually similar images via embedding-based KNN."
 sidebarDepth: 2
 sitemap:
   priority: 0.7
@@ -8,7 +8,7 @@ sitemap:
 
 # Image Search API
 
-Typesense's built-in support for the [CLIP ML model](https://openai.com/research/clip) lets you search images in three ways:
+Typesense's built-in support for the [CLIP](https://openai.com/research/clip) and [SigLIP](https://huggingface.co/google/siglip-base-patch16-224) ML models lets you search images in three ways:
 
 1. Search indexed images with a text description.
 2. Find similar images by reusing the embedding of an image already indexed in the collection.
@@ -17,6 +17,7 @@ Typesense's built-in support for the [CLIP ML model](https://openai.com/research
 ## Create a collection
 
 We'll create a new collection and use the `ts/clip-vit-b-p32` CLIP model.
+To use SigLIP, set `model_name` to `ts/siglip-base-patch16-224`.
 
 Here's the [collection schema](./collections.md#create-a-collection) to use:
 
@@ -116,7 +117,7 @@ curl "http://localhost:8108/multi_search" \
         }'
 ```
 
-Behind the scenes, Typesense uses the value of the `q` parameter to generate an embedding using the same CLIP model, does a nearest-neighbor search with those vectors and returns the closest results. 
+Behind the scenes, Typesense uses the value of the `q` parameter to generate an embedding using the same model, does a nearest-neighbor search with those vectors and returns the closest results. 
 
 ## Search for similar images within dataset
 
@@ -138,7 +139,7 @@ curl "http://localhost:8108/multi_search" \
         }'
 ```
 
-This will return all images similar to the image in the document `id: 123`, as determined by the CLIP model.
+This will return all images similar to the image in the document `id: 123`, as determined by the model.
 
 ## Search for similar images with dynamic image
 
@@ -160,4 +161,4 @@ curl "http://localhost:8108/multi_search" \
         }'
 ```
 
-Behind the scenes, Typesense will use the CLIP model to generate an embedding for your image mentioned in the `vector_query`, do a nearest neighbor search and return the results ordered by closeness.
+Behind the scenes, Typesense will use the same model to generate an embedding for your image mentioned in the `vector_query`, do a nearest neighbor search and return the results ordered by closeness.
