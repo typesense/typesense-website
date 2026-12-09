@@ -1327,6 +1327,8 @@ Alternatively, you can also use the [alias feature](#using-an-alias) to do zero 
 Since Typesense currently only supports adding/deleting a field, any modifications to an existing field should be
 expressed as a drop + add operation. All fields **except** the `id` field can be modified.
 
+To change a field's type, drop it and add it again in the same schema update request. This only works from `int32` to `int64` and from `int32[]` to `int64[]`. Fields whose name is a RegEx (like `.*_facet`), or whose old or new type is `auto` or `string*`, can change to any type. To change a field to any other type (for eg: from `string` to `int32`), you want to create a new collection with the updated schema and reindex your data into it, using an [alias](#using-an-alias) to switch over without downtime.
+
 For example, to add a `facet` property to the `company_category` field, we will drop + add it in the same change set:
 
 ```bash
