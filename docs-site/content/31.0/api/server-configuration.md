@@ -106,6 +106,8 @@ Command line arguments can be passed to the server as `--parameter=value`.
 | `--filter-by-max-ops` | false    | Maximum number of operators permitted in `filter_by` clause. Default: `100` |
 | `--max-per-page`      | false    | Max number of hits permitted per page. Default: `250`                       |
 | `--max-group-limit`   | false    | Max value of `group_limit` permitted when using `group_by`. Default: `99`   |
+| `--max-limit-hits`    | false    | Max value of [`limit_hits`](./search.md#limit_hits) permitted in a search, which caps how many hits a search ranks, and so how deep `page` can go. Pages past this cap return no hits, while `found` counts every match. Default: `1000000`<br><br>You can also change this at runtime via the [`/config` API](./cluster-operations.md#toggle-slow-request-log), using the `max-limit-hits` key. |
+| `--max-multi-searches` | false    | Max number of searches permitted in a single [`multi_search`](./federated-multi-search.md) request. A request with more searches returns HTTP 400. Default: `1000`<br><br>The [`limit_multi_searches`](./federated-multi-search.md#multi-search-parameters) parameter (default `50`) still applies to each request, within this server-wide limit. |
 | `--max-query-len`     | false    | Maximum number of characters (Unicode code points) in a search query. Longer queries are truncated to this length before the search runs. Default: `0` (disabled) |
 
 ### On-Disk DB Fine Tuning
