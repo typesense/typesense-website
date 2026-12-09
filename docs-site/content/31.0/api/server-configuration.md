@@ -74,6 +74,7 @@ Typesense logs a line every time an API key is created or deleted, whether or no
 | `--ssl-certificate`              | false    | Path to the SSL certificate file. You must also define `ssl-certificate-key` to enable HTTPS. |
 | `--ssl-certificate-key`          | false    | Path to the SSL certificate key file. You must also define `ssl-certificate` to enable HTTPS. |
 | `--ssl-refresh-interval-seconds` | false    | Frequency of automatic reloading of SSL certs from disk. Default: `8 * 60 * 60`.              |
+| `--http-client-ca-certificate`  | false    | Path to the CA certificate bundle that Typesense verifies TLS certificates against, when it calls remote embedding models or LLMs (for conversational search and natural language search) and when it downloads built-in models. Default: the system's CA bundle.<br><br>If your embedding or LLM endpoints use certificates from a private CA, set this to a bundle that includes it. |
 
 
 ### Clustering
