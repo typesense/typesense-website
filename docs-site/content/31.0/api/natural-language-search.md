@@ -585,3 +585,35 @@ The default `value nl_query_prompt_cache_ttl` is 86400, or 24 hours. You can set
 For large datasets, generating the initial prompt based on your collection schema, requires doing a series of `facet_by` queries on your dataset.
 Depending on the size of your dataset, this can take several seconds. But once it's generated it's [cached](#schema-prompt-cache) and re-used for subsequent requests.
 :::
+
+### Facet Values Used to Generate Filters
+
+Natural language search uses the most frequent values of your faceted `string` and `string[]` fields, so the filters it generates use values that exist in your data.
+For example, a query for "saloon" can be filtered on `vehicle_style:Sedan`.
+
+You can control which fields and how many of their values are used with the following search parameters:
+
+| Parameter                 | Required | Description                                                                                                                                                                                       |
+|---------------------------|----------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| nl_facet_fields           | no       | A comma-separated list of the fields whose values are used. Each field must be a faceted `string` or `string[]` field.<br><br>Default: all faceted `string` and `string[]` fields.                 |
+| nl_max_facet_values       | no       | Number of the most frequent values Typesense looks up for each field.<br><br>Default: `20`                                                                                                        |
+| nl_schema_sample_values   | no       | Number of values used for each field. Typesense uses at most `nl_max_facet_values` values, so to use more than 20, raise both parameters.<br><br>Default: `10`                                   |
+| nl_facet_sample_percent   | no       | Percentage of matching documents used to estimate the most frequent values, when more than `nl_facet_sample_threshold` documents match. Set it to `100` to count every document.<br><br>Default: `20` |
+| nl_facet_sample_threshold | no       | Number of matching documents above which the most frequent values are estimated from a sample.<br><br>Default: `1000`                                                                             |
+
+More values help match what a user means, but make the first search with a new combination of these parameters slower (later searches use the [cache](#schema-prompt-cache)).
+
+Here's a search that uses up to 50 values from three fields:
+
+```bash
+curl "http://localhost:8108/collections/cars/documents/search" \
+      -H "X-TYPESENSE-API-KEY: ${TYPESENSE_API_KEY}" \
+      -G \
+      --data-urlencode "q=a honda or BMW with rear-wheel drive" \
+      --data-urlencode "nl_query=true" \
+      --data-urlencode "query_by=make,model" \
+      --data-urlencode "nl_model_id=gemini-model" \
+      --data-urlencode "nl_facet_fields=make,driven_wheels,vehicle_style" \
+      --data-urlencode "nl_max_facet_values=50" \
+      --data-urlencode "nl_schema_sample_values=50"
+```
