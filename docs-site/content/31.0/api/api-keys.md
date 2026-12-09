@@ -517,7 +517,7 @@ Note: `curation_sets:*` and `curation_sets/items:*` are different resource scope
 | `operations/cache/clear:create`  | Clear cache (POST /operations/cache/clear)                                        |
 | `operations/db/compact:create`   | Compact database (POST /operations/db/compact)                                    |
 | `operations/reset_peers:create`  | Reset peers (POST /operations/reset_peers)                                        |
-| `operations/schema_changes:list` | Get schema changes (GET /operations/schema_changes)                               |
+| `operations/schema_changes:get`  | Get schema changes (GET /operations/schema_changes)                               |
 
 #### Conversation Model Operations
 
