@@ -252,7 +252,7 @@ curl 'http://localhost:8108/keys' \
 By setting the `actions` scope to `["documents:search"]` and the `collections` scope to `["companies"]`, we can generate a key that is allowed to only conduct searches on the `companies` collection.
 
 :::warning
-A search key scoped to a collection can also read the documents linked to it in other collections, through a [joined query](./joins.md). That covers documents in the collections its schema references, and in the collections whose schemas reference it. Links carry on through further references. Let's say `books` references `authors`, and `authors` references `publishers`. A key scoped to `books` can then read the publishers linked to its books. The key cannot search those collections directly. So before you use it on a public page, check what every linked collection holds.
+A search key scoped to a collection can also read the documents linked to it in other collections, through a [joined query](./joins.md). That covers documents in the collections its schema references, and in the collections whose schemas reference it. Links carry on through further references. Let's say `books` references `authors`, and `authors` references `publishers`. A key scoped to `books` can then read the publishers linked to its books. The key cannot search those collections directly. So before you use it on a public page, check what every linked collection holds. You can limit what the key can read with [`joins`](#restricting-joins).
 :::
 
 #### Sample Response
@@ -305,6 +305,51 @@ The collection names can contain regular expressions. For example, if you have m
 | value        | no        | By default Typesense will auto-generate a random key for you, when this parameter is not specified. If you need to use a particular string as the key, you can mention it using this parameter when creating the key. |
 | expires_at   | no        | [Unix timestamp](https://www.epochconverter.com/) until which the key is valid.                                                                                                                                       |
 | autodelete   | no        | Automatically purge expired keys. This happens hourly. Default: `false`                                                                                                                                               |
+| joins        | no        | Limits which collections the key can join, and which of their fields it can read. See [Restricting joins](#restricting-joins).                                                                                       |
+
+### Restricting joins
+
+A search key can read the documents linked to its collections through a [joined query](./joins.md) (see the warning under [Search-only API Key](#search-only-api-key)).
+To limit which linked collections, and which of their fields, a key can read, you can set the `joins` property when you create the key.
+
+Let's say `books` references `authors`, and you want a key scoped to `books` to only read each author's name:
+
+```bash
+curl 'http://localhost:8108/keys' \
+    -X POST \
+    -H "X-TYPESENSE-API-KEY: ${TYPESENSE_API_KEY}" \
+    -H 'Content-Type: application/json' \
+    -d '{
+      "description": "Search books, with author names.",
+      "actions": ["documents:search"],
+      "collections": ["books"],
+      "joins": {
+        "authors": {
+          "allowed_fields": ["first_name", "last_name"]
+        }
+      }
+    }'
+```
+
+`joins` is an object keyed by the exact name of each collection (or alias) that the key can join. Each collection takes these parameters:
+
+| Parameter      | Required | Description                                                                                                                                                                                  |
+|:---------------|:---------|:---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| allowed_fields | no       | Fields of the joined collection that the key can read. A field name also covers its nested fields, and a trailing `*` matches by prefix (eg: `address*`). An empty array allows no fields. Default: `["*"]` |
+| denied_fields  | no       | Fields that the key cannot read, even when `allowed_fields` matches them. Same format as `allowed_fields`. Default: `[]`                                                                     |
+
+A collection that's not listed in `joins` can't be joined, so `"joins": {}` stops the key from joining any collection.
+
+When a search uses this key:
+
+- A join that would return all of a collection's fields (`$authors(*)` in `include_fields`, or a `filter_by` like `$authors(first_name:=Enid)` without `include_fields`) will only return the fields the key can read.
+- Joining a collection that's not listed, or naming a field the key can't read in `include_fields`, `filter_by`, `sort_by` or `facet_by`, will return an HTTP 403.
+
+The same rules apply when you fetch or export documents with the key.
+Scoped search keys generated from the key inherit its `joins` and can't change them.
+Joins inside the search parameters you embed in a scoped search key are not limited by `joins`, so you can embed a join filter for access control.
+
+To lift the restriction later, [update the key](#update-an-api-key) with `"joins": null`.
 
 ### Sample actions
 

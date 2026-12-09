@@ -91,7 +91,7 @@ being related to exactly one reference document. Fields of type `int32[]`, `int6
 the case of multiple references, i.e. one document being related to zero or more documents in another collection.
 
 :::warning
-A search key scoped to either side of a `reference` field can read the linked documents on the other side through a joined query, along with documents linked through further references. See [Search-only API Key](./api-keys.md#search-only-api-key).
+A search key scoped to either side of a `reference` field can read the linked documents on the other side through a joined query, along with documents linked through further references. See [Search-only API Key](./api-keys.md#search-only-api-key). You can limit which linked collections and fields a key can read with its [`joins`](./api-keys.md#restricting-joins) property.
 :::
 
 ## One-to-many relation
