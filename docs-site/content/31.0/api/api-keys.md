@@ -459,6 +459,7 @@ Note: `curation_sets:*` and `curation_sets/items:*` are different resource scope
 | `keys:list`   | Allows fetching of metadata for all keys       |
 | `keys:get`    | Allows metadata for a single key to be fetched |
 | `keys:create` | Allows the creation of API keys.               |
+| `keys:update` | Allows API keys to be updated.                 |
 | `keys:delete` | Allows the deletion of API keys.               |
 | `keys:*`      | Allows all API Key related operations.         |
 
@@ -754,6 +755,50 @@ Notice how only the key prefix is returned when you retrieve a key. Due to secur
 
 #### Definition
 `GET ${TYPESENSE_HOST}/keys/`
+
+## Update an API Key
+Update a key's `description`, `actions`, `collections`, `expires_at`, `autodelete` or [`joins`](#restricting-joins). You only need to send the fields you want to change, in the same format as when you [create a key](#arguments).
+
+<Tabs :tabs="['Shell']">
+  <template v-slot:Shell>
+
+```bash
+curl 'http://localhost:8108/keys/1' \
+    -X PATCH \
+    -H "X-TYPESENSE-API-KEY: ${TYPESENSE_API_KEY}" \
+    -H 'Content-Type: application/json' \
+    -d '{"description": "Search-only companies and people key.", "collections": ["companies", "people"]}'
+```
+
+  </template>
+</Tabs>
+
+#### Sample Response
+
+<Tabs :tabs="['JSON']">
+  <template v-slot:JSON>
+
+```json
+{
+  "actions": [ "documents:search" ],
+  "autodelete": false,
+  "collections": [ "companies", "people" ],
+  "description": "Search-only companies and people key.",
+  "expires_at": 64723363199,
+  "id": 1,
+  "value_prefix": "vxpx"
+}
+```
+
+  </template>
+</Tabs>
+
+The key's `value` can't be changed. To rotate a key, create a new one and delete the old one.
+
+Scoped search keys generated from the key use its updated permissions.
+
+#### Definition
+`PATCH ${TYPESENSE_HOST}/keys/:id`
 
 ## Delete API Key
 Delete an API key given its ID.
