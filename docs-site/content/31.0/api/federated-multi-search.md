@@ -446,6 +446,37 @@ curl 'http://localhost:8108/multi_search?page=1&per_page=2' -X POST \
 ```
 **NOTE**: Union searches with grouping should be uniform in shape. i.e either all searches should contain grouping params or none of them.
 
+### Faceting with Union
+
+You can use `facet_by` in the searches of a union search. Typesense merges the facet results of every search into a single `facet_counts` array, adding up the counts of each facet value across searches.
+
+```bash
+curl 'http://localhost:8108/multi_search' -X POST \
+     -H "X-TYPESENSE-API-KEY: ${TYPESENSE_API_KEY}" -d '
+{
+  "union": true,
+  "searches": [
+    {
+      "collection": "cars",
+      "q": "*",
+      "facet_by": "country"
+    },
+    {
+      "collection": "watches",
+      "q": "*",
+      "facet_by": "country"
+    }
+  ]
+}'
+```
+
+So if 2 cars and 1 watch have `country: Germany`, the `country` facet in the response will show a count of `3` for `Germany`.
+
+Each search contributes its own top [`max_facet_values`](./search.md#max_facet_values) values for a field, so the merged list can have more values than `max_facet_values`.
+
+**NOTE**: [`facet_strategy`](./search.md#facet_strategy), [`facet_query`](./search.md#facet_query) and `facet_min_occurrence_ratio` need to be the same in every search that uses `facet_by`.
+Two searches that facet on the same field need the same facet options (ranges and sort order, for example) and [`facet_return_parent`](./search.md#facet_return_parent) for it, or the union search returns an error.
+
 ## `multi_search` Parameters
 
 You can use any of the [Search Parameters here](./search.md#search-parameters) for each individual search operation within a `multi_search` request.
