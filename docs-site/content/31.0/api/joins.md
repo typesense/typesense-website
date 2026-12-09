@@ -597,13 +597,18 @@ You can use a collection alias in a reference field definition. In the example b
 {"name": "product_id", "type": "string", "reference": "products.product_id"}
 ```
 
-However, it's important to keep in mind that a collection's documents store the internal IDs of 
+After an alias update, joins on the reference field will use the new collection.
+With [`async_reference: true`](#asynchronous-references), you don't need to reindex the referencing collection.
+
+Without `async_reference`, a collection's documents store the internal IDs of 
 the referenced collection's documents. These internal IDs are sequential in nature and are assigned to documents based on 
 the order in which they are indexed.
 
 Therefore, it's **crucial** to treat the referenced collections as a group, i.e., if you intend to switch any one of the collections 
 via an alias update, you must reindex all the related collections simultaneously. This will guarantee that the internal IDs 
 remain in sync across all the collections involved in the join operation.
+
+If the new collection doesn't have the referenced field, or the switch would make two collections [reference each other](#mutual-references), Typesense will reject the alias update.
 
 ## Mutual references
 
