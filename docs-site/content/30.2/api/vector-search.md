@@ -586,21 +586,7 @@ schema := &api.CollectionSchema{
     {
       Name: "embedding",
       Type: "float[]",
-      Embed: &struct {
-        From        []string "json:\"from\""
-        ModelConfig struct {
-          AccessToken    *string "json:\"access_token,omitempty\""
-          ApiKey         *string "json:\"api_key,omitempty\""
-          ClientId       *string "json:\"client_id,omitempty\""
-          ClientSecret   *string "json:\"client_secret,omitempty\""
-          IndexingPrefix *string "json:\"indexing_prefix,omitempty\""
-          ModelName      string  "json:\"model_name\""
-          ProjectId      *string "json:\"project_id,omitempty\""
-          QueryPrefix    *string "json:\"query_prefix,omitempty\""
-          RefreshToken   *string "json:\"refresh_token,omitempty\""
-          Url            *string "json:\"url,omitempty\""
-        } "json:\"model_config\""
-      }{
+      Embed: &api.FieldEmbed{
         From: []string{"product_name", "categories"},
         ModelConfig: struct {
           AccessToken    *string "json:\"access_token,omitempty\""
@@ -850,21 +836,7 @@ schema := &api.CollectionSchema{
     {
       Name: "embedding",
       Type: "float[]",
-      Embed: &struct {
-        From        []string "json:\"from\""
-        ModelConfig struct {
-          AccessToken    *string "json:\"access_token,omitempty\""
-          ApiKey         *string "json:\"api_key,omitempty\""
-          ClientId       *string "json:\"client_id,omitempty\""
-          ClientSecret   *string "json:\"client_secret,omitempty\""
-          IndexingPrefix *string "json:\"indexing_prefix,omitempty\""
-          ModelName      string  "json:\"model_name\""
-          ProjectId      *string "json:\"project_id,omitempty\""
-          QueryPrefix    *string "json:\"query_prefix,omitempty\""
-          RefreshToken   *string "json:\"refresh_token,omitempty\""
-          Url            *string "json:\"url,omitempty\""
-        } "json:\"model_config\""
-      }{
+      Embed: &api.FieldEmbed{
         From: []string{"brand", "categories"},
         ModelConfig: struct {
           AccessToken    *string "json:\"access_token,omitempty\""
@@ -1115,21 +1087,7 @@ schema := &api.CollectionSchema{
     {
       Name: "embedding",
       Type: "float[]",
-      Embed: &struct {
-        From        []string "json:\"from\""
-        ModelConfig struct {
-          AccessToken    *string "json:\"access_token,omitempty\""
-          ApiKey         *string "json:\"api_key,omitempty\""
-          ClientId       *string "json:\"client_id,omitempty\""
-          ClientSecret   *string "json:\"client_secret,omitempty\""
-          IndexingPrefix *string "json:\"indexing_prefix,omitempty\""
-          ModelName      string  "json:\"model_name\""
-          ProjectId      *string "json:\"project_id,omitempty\""
-          QueryPrefix    *string "json:\"query_prefix,omitempty\""
-          RefreshToken   *string "json:\"refresh_token,omitempty\""
-          Url            *string "json:\"url,omitempty\""
-        } "json:\"model_config\""
-      }{
+      Embed: &api.FieldEmbed{
         From: []string{"product_name"},
         ModelConfig: struct {
           AccessToken    *string "json:\"access_token,omitempty\""
@@ -1392,21 +1350,7 @@ schema := &api.CollectionSchema{
     {
       Name: "embedding",
       Type: "float[]",
-      Embed: &struct {
-        From        []string "json:\"from\""
-        ModelConfig struct {
-          AccessToken    *string "json:\"access_token,omitempty\""
-          ApiKey         *string "json:\"api_key,omitempty\""
-          ClientId       *string "json:\"client_id,omitempty\""
-          ClientSecret   *string "json:\"client_secret,omitempty\""
-          IndexingPrefix *string "json:\"indexing_prefix,omitempty\""
-          ModelName      string  "json:\"model_name\""
-          ProjectId      *string "json:\"project_id,omitempty\""
-          QueryPrefix    *string "json:\"query_prefix,omitempty\""
-          RefreshToken   *string "json:\"refresh_token,omitempty\""
-          Url            *string "json:\"url,omitempty\""
-        } "json:\"model_config\""
-      }{
+      Embed: &api.FieldEmbed{
         From: []string{"product_name"},
         ModelConfig: struct {
           AccessToken    *string "json:\"access_token,omitempty\""
@@ -1675,21 +1619,7 @@ schema := &api.CollectionSchema{
     {
       Name: "embedding",
       Type: "float[]",
-      Embed: &struct {
-        From        []string "json:\"from\""
-        ModelConfig struct {
-          AccessToken    *string "json:\"access_token,omitempty\""
-          ApiKey         *string "json:\"api_key,omitempty\""
-          ClientId       *string "json:\"client_id,omitempty\""
-          ClientSecret   *string "json:\"client_secret,omitempty\""
-          IndexingPrefix *string "json:\"indexing_prefix,omitempty\""
-          ModelName      string  "json:\"model_name\""
-          ProjectId      *string "json:\"project_id,omitempty\""
-          QueryPrefix    *string "json:\"query_prefix,omitempty\""
-          RefreshToken   *string "json:\"refresh_token,omitempty\""
-          Url            *string "json:\"url,omitempty\""
-        } "json:\"model_config\""
-      }{
+      Embed: &api.FieldEmbed{
         From: []string{"product_name"},
         ModelConfig: struct {
           AccessToken    *string "json:\"access_token,omitempty\""
@@ -1993,21 +1923,7 @@ schema := &api.CollectionSchema{
   Fields: []api.Field{
     {Name: "product_name", Type: "string"},
     {Name: "embedding", Type: "float[]",
-      Embed: &struct {
-        From        []string "json:\"from\""
-        ModelConfig struct {
-          AccessToken    *string "json:\"access_token,omitempty\""
-          ApiKey         *string "json:\"api_key,omitempty\""
-          ClientId       *string "json:\"client_id,omitempty\""
-          ClientSecret   *string "json:\"client_secret,omitempty\""
-          IndexingPrefix *string "json:\"indexing_prefix,omitempty\""
-          ModelName      string  "json:\"model_name\""
-          ProjectId      *string "json:\"project_id,omitempty\""
-          QueryPrefix    *string "json:\"query_prefix,omitempty\""
-          RefreshToken   *string "json:\"refresh_token,omitempty\""
-          Url            *string "json:\"url,omitempty\""
-        } "json:\"model_config\""
-      }{
+      Embed: &api.FieldEmbed{
         From: []string{"product_name"},
         ModelConfig: struct {
           AccessToken    *string "json:\"access_token,omitempty\""
@@ -2519,21 +2435,7 @@ schema := &api.CollectionSchema{
     {
       Name: "embedding",
       Type: "float[]",
-      Embed: &struct {
-        From        []string "json:\"from\""
-        ModelConfig struct {
-          AccessToken    *string "json:\"access_token,omitempty\""
-          ApiKey         *string "json:\"api_key,omitempty\""
-          ClientId       *string "json:\"client_id,omitempty\""
-          ClientSecret   *string "json:\"client_secret,omitempty\""
-          IndexingPrefix *string "json:\"indexing_prefix,omitempty\""
-          ModelName      string  "json:\"model_name\""
-          ProjectId      *string "json:\"project_id,omitempty\""
-          QueryPrefix    *string "json:\"query_prefix,omitempty\""
-          RefreshToken   *string "json:\"refresh_token,omitempty\""
-          Url            *string "json:\"url,omitempty\""
-        } "json:\"model_config\""
-      }{
+      Embed: &api.FieldEmbed{
         From: []string{"product_name"},
         ModelConfig: struct {
           AccessToken    *string "json:\"access_token,omitempty\""
@@ -2747,21 +2649,7 @@ schema := &api.CollectionSchema{
   Fields: []api.Field{
     {Name: "product_name", Type: "string"},
     {Name: "embedding", Type: "float[]",
-      Embed: &struct {
-        From        []string "json:\"from\""
-        ModelConfig struct {
-          AccessToken    *string "json:\"access_token,omitempty\""
-          ApiKey         *string "json:\"api_key,omitempty\""
-          ClientId       *string "json:\"client_id,omitempty\""
-          ClientSecret   *string "json:\"client_secret,omitempty\""
-          IndexingPrefix *string "json:\"indexing_prefix,omitempty\""
-          ModelName      string  "json:\"model_name\""
-          ProjectId      *string "json:\"project_id,omitempty\""
-          QueryPrefix    *string "json:\"query_prefix,omitempty\""
-          RefreshToken   *string "json:\"refresh_token,omitempty\""
-          Url            *string "json:\"url,omitempty\""
-        } "json:\"model_config\""
-      }{
+      Embed: &api.FieldEmbed{
         From: []string{"product_name"},
         ModelConfig: struct {
           AccessToken    *string "json:\"access_token,omitempty\""
