@@ -53,6 +53,8 @@ Command line arguments can be passed to the server as `--parameter=value`.
 | `--log-slow-searches-time-ms` | false    | Search requests (`/documents/search` and `/multi_search`) that take over this amount of time (in milliseconds) are logged. Default: `30000`. Set it to `-1` to disable slow search logging. <br><br>You can also change this threshold at runtime via the [`/config` API](../api/cluster-operations.md#toggle-slow-request-log), using the `log-slow-searches-time-ms` key. |
 
 
+To change the log level, set the `GLOG_minloglevel` environment variable: `0` (INFO, default), `1` (WARNING), `2` (ERROR) or `3` (FATAL). Messages below the level are not logged. For example, `GLOG_minloglevel=1` hides INFO lines, which include the slow request and slow search logs.
+
 ### Networking
 
 | Parameter           | Required | Description                                                                                                                                                      |
@@ -168,16 +170,3 @@ TYPESENSE_DATA_DIR=/var/lib/typesense TYPESENSE_API_KEY=AS3das2awQ2 ./typesense-
 ```
   </template>
 </Tabs>
-
-## Log Level
-
-Since Typesense is using [glog](https://github.com/typesense/typesense/issues/475#issuecomment-1597713929), the log level can be set via the `GLOG_minloglevel` environment variable.
-
-The values and their corresponding severity levels are as follows:
-
-- `0` - INFO
-- `1` - WARNING
-- `2` - ERROR
-- `3` - FATAL
-
-For example, setting  `GLOG_minloglevel=1` hides INFO logs, and only shows WARNING, ERROR, and FATAL.
