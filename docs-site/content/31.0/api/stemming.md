@@ -113,7 +113,7 @@ curl "http://localhost:8108/collections" -X POST \
   </template>
 </Tabs>
 
-Create the dictionary before you index documents. Typesense applies a dictionary at two points: to a document's words when it indexes the document, and to search terms on every search. So a search for a dictionary word can miss documents indexed before the dictionary existed, or before that word was added to it.
+You want to create the dictionary before you index documents. Typesense applies a dictionary at two points: to a document's words when it indexes the document, and to search terms on every search. So a search for a word in the dictionary can miss documents indexed before the dictionary existed, or before that word was added to it.
 
 To apply a new or changed dictionary to documents already indexed, [drop the field and add it back](./collections.md#modifying-an-existing-field) with the same `stem_dictionary`.
 
@@ -216,7 +216,7 @@ curl "http://localhost:8108/stemming/dictionaries/irregular-plurals" -X DELETE \
 </Tabs>
 
 :::warning NOTE
-Deleting a dictionary doesn't check whether a collection field still uses it. If one does, the delete affects search results. Searches stop converting words, but documents indexed before the delete keep their converted words until they are re-indexed. So a search for "people" can miss documents that contain "people". Before you delete a dictionary, [drop the fields that use it and add them back](./collections.md#modifying-an-existing-field) without `stem_dictionary`.
+When you delete a dictionary, Typesense doesn't check whether a collection field still uses it. If a field does, searches will stop converting words, but documents indexed before the delete will keep their converted words until you re-index them. So a search for "people" can miss documents that contain "people". Before you delete a dictionary, [drop the fields that use it and add them back](./collections.md#modifying-an-existing-field) without `stem_dictionary`.
 :::
 
 ## Best Practices
