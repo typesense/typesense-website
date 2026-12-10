@@ -42,7 +42,7 @@ provision resources, manage their lifecycle, access control, etc. programmatical
 - [Read a collection's search insights](./search-insights.md)
 - [Get synonym suggestions for searches that found nothing](./synonym-suggestions.md)
 - [Email an analytics rule's results, such as popular or no-hit queries, on a schedule](./analytics-rule-notifications.md)
-- [Turn search counts by date on or off](./search-counts-by-date.md)
+- [Turn search analytics by date on or off](./search-counts-by-date.md)
 
 ### Billing
 

@@ -105,7 +105,7 @@ Here's the `period` object the response then has:
 ```
 
 `history_starts_on` is the first day with counts for this collection, or `null` when there are none yet.
-`recording` is `true` while [search counts by date](./search-counts-by-date.md) are on, so new days are recorded each night.
+`recording` is `true` while [search analytics by date](./search-counts-by-date.md) is on, so new days are recorded each night.
 Daily counts start the night after you turn on Search Analytics for the collection in the Typesense Cloud dashboard.
 
 :::tip
