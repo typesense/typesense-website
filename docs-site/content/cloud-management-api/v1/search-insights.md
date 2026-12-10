@@ -101,14 +101,16 @@ curl -X GET --location "https://cloud.typesense.org/api/v1/clusters/<ClusterId>/
 Here's the `period` object the response then has:
 
 ```json
-"period": { "from": "2026-11-01", "to": "2026-11-30", "history_starts_on": "2026-11-16" }
+"period": { "from": "2026-11-01", "to": "2026-11-30", "history_starts_on": "2026-11-16", "recording": true }
 ```
 
 `history_starts_on` is the first day with counts for this collection, or `null` when there are none yet.
+`recording` is `true` while [search counts by date](./search-counts-by-date.md) are on, so new days are recorded each night.
 Daily counts start the night after you turn on Search Analytics for the collection in the Typesense Cloud dashboard.
 
 :::tip
-To keep daily counts, Typesense Cloud adds its own analytics rules and collections to the cluster, named `typesense_cloud_daily_<collection>_<report>`. Please leave them in place.
+To keep daily counts, Typesense Cloud adds its own analytics rules and collections to the cluster, named `typesense_cloud_daily_<rule name>`.
+If you don't need counts by date, you can turn them off in the Typesense Cloud dashboard under Search Analytics > Rules, or with the [Search Counts By Date API](./search-counts-by-date.md). We then remove those rules on Typesense Server `v30` or later.
 :::
 
 ## Error responses

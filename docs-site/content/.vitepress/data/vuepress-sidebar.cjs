@@ -223,6 +223,7 @@ module.exports = {
         ['/cloud-management-api/v1/search-insights', 'Search Insights'],
         ['/cloud-management-api/v1/synonym-suggestions', 'Synonym Suggestions'],
         ['/cloud-management-api/v1/analytics-rule-notifications', 'Analytics Rule Notifications'],
+        ['/cloud-management-api/v1/search-counts-by-date', 'Search Counts By Date'],
       ],
     },
     {
