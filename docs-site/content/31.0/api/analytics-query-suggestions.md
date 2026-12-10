@@ -1340,7 +1340,7 @@ the `popularity` field by 1 every time a `click` event is sent to Typesense that
 
 ### Sending click events
 
-Once this counter rule is in-place, you can start sending click events using the event name that we configured in the counter rule
+Once this counter rule is in place, you can start sending click events using the event name that we configured in the counter rule
 earlier (`product_clicks`):
 
 <Tabs :tabs="['JavaScript','Ruby','Go','Python','Shell']">
