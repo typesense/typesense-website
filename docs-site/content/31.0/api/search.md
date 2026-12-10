@@ -1022,7 +1022,7 @@ Let's create a preset with name `listing_view`.
 ```js
   await client.presets().upsert("listing_view", {
     value: {
-      collection: "products", q: "*", sort_by: "popularity",
+      collection: "products", q: "*", sort_by: "popularity:desc",
     },
   });
 ```
@@ -1033,7 +1033,7 @@ Let's create a preset with name `listing_view`.
 ```dart
   await client.presets.upsert('listing_view', {
     'value': {
-      'collection': 'products', 'q': '*','sort_by': 'popularity'
+      'collection': 'products', 'q': '*','sort_by': 'popularity:desc'
     }
   });
 ```
@@ -1048,12 +1048,12 @@ preset.Value.FromMultiSearchSearchesParameter(api.MultiSearchSearchesParameter{
     {
       Collection: pointer.Any("products"),
       Q:          pointer.Any("*"),
-      SortBy:     pointer.Any("popularity"),
+      SortBy:     pointer.Any("popularity:desc"),
     },
   },
 })
 
-client.Presets().Upsert(context.Background(), "listing-view", preset)
+client.Presets().Upsert(context.Background(), "listing_view", preset)
 ```
 
   </template>
@@ -1067,7 +1067,7 @@ curl "http://localhost:8108/presets/listing_view" -X PUT \
           "value": {
             "collection": "products",
             "q": "*",
-            "sort_by": "popularity"
+            "sort_by": "popularity:desc"
           }
         }'
 ```
@@ -1158,19 +1158,15 @@ await client.multiSearch.perform(searchRequests, queryParams: {});
   <template v-slot:Java>
 
 ```java
-HashMap<String,String > search1 = new HashMap<>();
+MultiSearchCollectionParameters search1 = new MultiSearchCollectionParameters();
+search1.setPreset("listing_view");
 
-search1.put("preset","listing_view");
-
-List<HashMap<String, String>> searches = new ArrayList<>();
-searches.add(search1);
-
-HashMap<String, List<HashMap<String ,String>>> searchRequests = new HashMap<>();
-searchRequests.put("searches",searches);
+MultiSearchSearchesParameter searchRequests = new MultiSearchSearchesParameter()
+        .addSearchesItem(search1);
 
 HashMap<String,String> commonSearchParams = new HashMap<>();
 
-client.multiSearch.perform(searchRequests, commonSearchParams);
+MultiSearchResult result = client.multiSearch.perform(searchRequests, commonSearchParams);
 ```
 
   </template>
@@ -1180,7 +1176,7 @@ client.multiSearch.perform(searchRequests, commonSearchParams);
 searchRequests := api.MultiSearchSearchesParameter{
   Searches: []api.MultiSearchCollectionParameters{
     {
-      Preset: "listing_view"
+      Preset: pointer.String("listing_view"),
     },
   },
 }
@@ -1220,7 +1216,7 @@ The `value` key in the preset configuration can also match the search parameters
         {
           collection: "products",
           q: "*",
-          sort_by: "popularity",
+          sort_by: "popularity:desc",
         },
         {
           collection: "blog_posts",

@@ -1000,7 +1000,7 @@ Let's create a preset with name `listing_view`.
 ```js
   await client.presets().upsert("listing_view", {
     value: {
-      collection: "products", q: "*", sort_by: "popularity",
+      collection: "products", q: "*", sort_by: "popularity:desc",
     },
   });
 ```
@@ -1011,7 +1011,7 @@ Let's create a preset with name `listing_view`.
 ```dart
   await client.presets.upsert('listing_view', {
     'value': {
-      'collection': 'products', 'q': '*','sort_by': 'popularity'
+      'collection': 'products', 'q': '*','sort_by': 'popularity:desc'
     }
   });
 ```
@@ -1026,12 +1026,12 @@ preset.Value.FromMultiSearchSearchesParameter(api.MultiSearchSearchesParameter{
     {
       Collection: pointer.Any("products"),
       Q:          pointer.Any("*"),
-      SortBy:     pointer.Any("popularity"),
+      SortBy:     pointer.Any("popularity:desc"),
     },
   },
 })
 
-client.Presets().Upsert(context.Background(), "listing-view", preset)
+client.Presets().Upsert(context.Background(), "listing_view", preset)
 ```
 
   </template>
@@ -1045,7 +1045,7 @@ curl "http://localhost:8108/presets/listing_view" -X PUT \
           "value": {
             "collection": "products",
             "q": "*",
-            "sort_by": "popularity"
+            "sort_by": "popularity:desc"
           }
         }'
 ```
@@ -1194,7 +1194,7 @@ The `value` key in the preset configuration can also match the search parameters
         {
           collection: "products",
           q: "*",
-          sort_by: "popularity",
+          sort_by: "popularity:desc",
         },
         {
           collection: "blog_posts",
