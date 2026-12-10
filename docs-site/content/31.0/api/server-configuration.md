@@ -57,7 +57,7 @@ Command line arguments can be passed to the server as `--parameter=value`.
 Typesense logs a line every time an API key is created or deleted, whether or not access logging is on. These lines start with `event=api_key_created` or `event=api_key_deleted`, and include the key's `id`, its `description` and the prefix of the API key that made the request.
 
 
-To change the log level, set the `GLOG_minloglevel` environment variable: `0` (INFO, default), `1` (WARNING), `2` (ERROR) or `3` (FATAL). Messages below the level are not logged. For example, `GLOG_minloglevel=1` hides INFO lines, which include the slow request and slow search logs.
+You can set the log level using the `GLOG_minloglevel` environment variable: `0` (INFO, default), `1` (WARNING), `2` (ERROR) or `3` (FATAL). Typesense won't log messages below that level. For example, `GLOG_minloglevel=1` will hide INFO lines, including the slow request and slow search logs.
 
 ### Networking
 
