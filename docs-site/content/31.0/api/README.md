@@ -1,6 +1,6 @@
 ---
 title: "Typesense API Documentation v{{ $page.typesenseVersion }}"
-description: "Typesense v30.2 API reference covers endpoints, parameters, release changes, and guidance for upgrading or downgrading Typesense Server."
+description: "Typesense v31.0 API reference covers endpoints, parameters, release changes, and guidance for upgrading or downgrading Typesense Server."
 sitemap:
   priority: 0.7
 ---
@@ -19,123 +19,105 @@ To provision and manage Typesense Cloud clusters programmatically, see the [Type
 
 ## What's new
 
-The **v30** release contains new features, enhancements, performance improvements, bug fixes and important API changes 
-for synonyms, curation rules and analytics rules.
-
-This particular **v30.2** release primarily contains bug fixes, performance improvements, and operational hardening across 
-search, highlighting, filtering, faceting, vector search, and multi-search / conversation search flows.
+This release contains new features, enhancements, performance improvements, bug fixes and important changes to schema updates and API key actions. It also includes security fixes, so we strongly recommend upgrading.
 
 ### New Features
 
-- **Diversify Search Results**: Using Maximum Marginal Relevance (MMR), you can now diversify the top 250 hits on a pre-defined similarity metric. [(Docs)](https://typesense.org/docs/30.1/api/curation.html#diversify-results)
-- **Global Synonyms**: Synonyms are now top-level resources, and can be shared between collections. [(Docs)](https://typesense.org/docs/30.1/api/synonyms.html)
-- **Global Curation Rules**: Curations are also top-level resources now, and can be shared between multiple collections. [(Docs)](https://typesense.org/docs/30.1/api/curation.html)
-- **New features in JOINs**:
-  - `facet_by` now supports JOINed reference fields. [(Docs)](https://typesense.org/docs/30.1/api/search.html#facet-referencing)
-  - Fetch related docs count for a document in a joined collection with the `include_fields` param. [(Docs)](https://typesense.org/docs/30.1/api/joins.html#get-number-of-related-documents)
-  - Support sorting and limit on joined fields with `include_fields` parameter. [(Docs)](https://typesense.org/docs/30.1/api/joins.html#Sorting-and-limiting-on-joined-collection-docs)
-  - Support for altering reference fields in the collection schema.
-  - New `cascade_delete: false` JOIN parameter for a `reference` field, to override the default behavior of document being cascade deleted in case all the documents it references are deleted.
-    Requires `async_reference` parameter to be `true`. [(Docs)](https://typesense.org/docs/30.1/api/joins.html#cascade-delete)
-- **New features in Union Search**:
-  - Support for `group_by` with Union search. [(Docs)](https://typesense.org/docs/30.1/api/federated-multi-search.html#grouping-with-union)
-  - Support for the `pinned_hits` search parameter in Union search.
-  - Support for filtering out duplicates when using Union search with a new flag called `remove_duplicates`. [(Docs)](https://typesense.org/docs/30.1/api/federated-multi-search.html#removing-duplicates-in-union-search)
-- **Facet Sampling**: Make facet sampling dynamic using the new `facet_sample_slope` search parameter. [(Docs)](https://typesense.org/docs/30.1/api/search.html#faceting-parameters)
-- **IPv6 Support**: Typesense now supports binding to and serving requests over IPv6 addresses, enabling seamless integration and connectivity in modern IPv6-only or dual-stack networks.
+- **Facets in Union Search**: You can now use `facet_by` in Union search, with facet counts merged across the searches. Searches that use `facet_by` must use the same faceting parameters. [(Docs)](https://typesense.org/docs/31.0/api/federated-multi-search.html#faceting-with-union)
+- **Infix Filtering**: You can now filter on a substring of a string field with `field:*value*` in `filter_by`. The field needs the `infix: true` field property in the collection schema, and the value must be a single word. [(Docs)](https://typesense.org/docs/31.0/api/search.html#filter_by)
+- **Filtering on Missing Values**: You can now filter for documents where an optional field is missing with `field:_missing`, or present with `field:!_missing`. The field needs the new `track_missing_values` field property in the collection schema. [(Docs)](https://typesense.org/docs/31.0/api/search.html#filter_by)
+- **JOIN Access Control for API Keys**: You can now limit which collections and fields an API key can reach through JOINs, using the new `joins` property on the key. [(Docs)](https://typesense.org/docs/31.0/api/api-keys.html#restricting-joins)
 
 ### Enhancements
 
-- Support for (optionally) copying documents when cloning collections. [(Docs)](https://typesense.org/docs/30.1/api/collections.html#clone-collection-with-documents)
-- Support for `!` as a standalone negation operator in filters, allowing `field:![value]` syntax as an alternative to `field:!=[value]`.
-- Support for Azure OpenAI models in Natural Language Search. [(Docs)](https://typesense.org/docs/30.1/api/natural-language-search.html#supported-model-types)
-- Support for GCP service account authentication in Natural Language Search models. [(Docs)](https://typesense.org/docs/30.1/api/natural-language-search.html#supported-model-types)
-- Support for GCP service account authentication for auto-embedding with GCP models. [(Docs)](https://typesense.org/docs/30.1/api/vector-search.html#service-account-authentication)
-- Configurable token truncation for string fields to improve exact match filtering on long strings, using the new `truncate` parameter in the collection schema. [(Docs)](https://typesense.org/docs/30.1/api/collections.html#field-parameters)
-- Return an error message when a field is declared that references another field of the same collection.
-- New `group_max_candidates` search parameter which overrides the behavior of `group_by` queries introduced in [v29.0](https://typesense.org/docs/29.0/api/#deprecations-behavior-changes) where `found` value is an approximation. When `group_max_candidates` is passed, `found` will be accurate up until its value. [(Docs)](https://typesense.org/docs/30.1/api/search.html#grouping-parameters)
-- Allow non-indexed nested fields to still be marked as required.
-- Improved synonym matching logic: Previously, synonym matches with a higher number of tokens (query/synonym) would be ranked higher. Now, matches are ranked by how well they match the query/synonyms overall, not just by the number of matched tokens.
-- Use Transliterator objects pool to enhance tokenization performance of Cyrillic and Chinese languages.
-- Support for dynamic `facet_return_parent` fields. [(Docs)](https://typesense.org/docs/30.1/api/search.html#faceting-parameters)
-- Support for sending an empty array to avoid embedding generation for an optional auto embedding field when indexing a document.
-- Highlight the actual search query when augmenting the search query with Natural Language search.
-- Enhance image embedding models support by adding CLIP Multilingual Model support
-- Support for synonym matching in curations [(Docs)](https://typesense.org/docs/30.1/api/curation.html#synonyms-with-curations)
-- Support stemming with curations [(Docs)](https://typesense.org/docs/30.1/api/curation.html#stemming-with-curations)
-- **[v30.2]** Improved search concurrency and memory efficiency by reducing lock contention during searches.
-- **[v30.2]** Improved `delete-by-query` performance by batching index removals while preserving per-document behavior for cascaded deletes.
-- **[v30.2]** Added pre-emptive logging for long-running queries to make production debugging easier.
-- **[v30.2]** Increased timeouts for model downloads and embedding model configuration fetches to better accommodate slower remote providers.
-- **[v30.2]** Return a clearer error message when a `group_by` field cannot be resolved.
+- Support for updating an API key with the new `PATCH /keys/:id` endpoint. [(Docs)](https://typesense.org/docs/31.0/api/api-keys.html#update-an-api-key)
+- New `mode: sum` option for `_eval()` in `sort_by`, which adds up the scores of every matching expression. [(Docs)](https://typesense.org/docs/31.0/api/search.html#sorting-based-on-filter-score)
+- Support for the `facet_return_parent` search parameter on JOIN reference fields. [(Docs)](https://typesense.org/docs/31.0/api/search.html#facet-referencing)
+- Support for updating an alias that `async_reference` fields point to, with their references moved to the alias's new collection. [(Docs)](https://typesense.org/docs/31.0/api/joins.html#using-aliases-with-joins)
+- New `nl_facet_fields`, `nl_max_facet_values` and related search parameters that control which facet values Natural Language Search sends to the model. [(Docs)](https://typesense.org/docs/31.0/api/natural-language-search.html#facet-values-used-to-generate-filters)
+- New `max-query-len` server-side parameter that truncates search queries to a configurable number of characters. [(Docs)](https://typesense.org/docs/31.0/api/server-configuration.html#search-limits)
+- New `write-priority-max-percentage` server-side parameter that sets the maximum share of time searches may wait behind pending document writes. [(Docs)](https://typesense.org/docs/31.0/api/server-configuration.html#resource-usage)
+- New `max-limit-hits` and `max-multi-searches` server-side parameters that set the server's caps on `limit_hits` and on the number of searches in a `multi_search` request. [(Docs)](https://typesense.org/docs/31.0/api/server-configuration.html#search-limits)
+- New log lines for API key creation and deletion, and the API key prefix in the access log. [(Docs)](https://typesense.org/docs/31.0/api/server-configuration.html#logging)
+- New log lines with the build commit and with the first document that fails to index on startup.
+- Improved responsiveness of `/metrics.json` and `/stats.json` under heavy search load.
+- Improved performance and memory use of `group_by` queries, including with vector and hybrid search.
+- Improved performance of `filter_by` with long value lists, many matching values or one highly selective side of `&&`.
+- Improved performance of negated JOIN filters and `geopolygon` filters on large collections.
+- Improved search performance on collections with large curation sets.
+- Improved memory use of searches that fetch deep pages of results.
+- Improved memory use on Linux when a vector index grows.
+- Improved latency of calls to remote embedding models and LLMs.
+- Support for the `ts/siglip-base-patch16-224` SigLIP model in image search. [(Docs)](https://typesense.org/docs/31.0/api/image-search.html#create-a-collection)
 
 ### Bug Fixes
 
-- Fix parsing of `_eval()` expressions when backticks are used to wrap strings containing parentheses.
-- Ensure unique analytics IDs are generated when queries differ by `filter_by` or `analytics_tag` metadata to prevent aggregation issues.
-- Fix search highlighting to use field-specific token separators instead of collection-level ones for consistent behavior.
-- Return `201` status code when creating conversational models, personalization models, or natural language search models to follow REST conventions.
-- Fix custom OpenAI-compatible endpoint URLs not being used for auto-embedding.
-- Fix schema updates with embedding fields incorrectly requiring `api_key` validation for local models.
-- Fix console logging to output info messages to stdout and warnings/errors to stderr instead of all to stderr.
-- Fix phrase query highlighting to highlight only exact phrase matches instead of every individual keyword occurrence.
-- Set user agent when initializing HTTP client for external API calls.
-- Fix hyphen handling in negation searches to only apply special treatment when token starts with `-`.
-- Fix query sub-tokenization to respect field-level `symbols_to_index` and `token_separators` configuration.
-- Fix union search pagination bug where global pagination parameters were not passed to individual queries.
-- Fix missing groups in case of high cardinality fields.
-- Fix various deadlock scenarios related to async reference fields.
-- Fix an edge case in `group_by` query along with `infix` search. 
-- Fix non-deterministic bucketing order when combining `group_by` with text match score bucketing, ensuring stable group pagination.
-- Support `id:![...]` negation syntax for id filters.
-- Fix remote embedder cache key handling for matryoshka models with different `num_dim` values to prevent dimension mismatches.
-- Fix nested array highlights to respect `highlight_affix_num_tokens` for single-token matches.
-- Fix phrase highlighting in nested array fields to return all matching snippets.
-- Fix a crash while searching when updates are happening in parallel.
-- Fixed the override matching for wildcard queries, dynamic filter, dynamic sort, and placeholders.
-- Fix sort using `_eval()` for `id` fields.
-- Fix missing vector distance in results when doing hybrid search with union search.
-- Fix missing results when querying a stemmed field with `drop_tokens_threshold` set.
-- Fix an edge case where field name can be empty.
-- Fix synonym resolution when `synonym_prefix` is disabled.
-- Fix allowing the addition of the same field multiple times when altering the collection.
-- Fix an edge case that enables using resolved synonyms as prefixes when prefix search is enabled.
-- Fix adding the field to schema despite an error, when sorting is enabled for a field that has `auto` as its type.
-- Fix `max_bytes` parameters usage for the OpenAI's o-series and GPT-5 models.
-- Prevent usage of `temperature` parameter for the o-series and GPT-5 models since it is not supported.
-- Fix curation rule matching when doing semantic search with embedding generation.
-- Fix rocksdb params assignment
-- Fix missing joined collection fields in pinned hits
-- Fix blocking indexing while generating embeddings.
-- Fix issues of using outdated schemas when altering operations is ongoing while indexing documents.
-- Fix curations with rerank_hybrid_matches
-- Fix uninitialized analytics manager crash
-- Validate that curation rules with `match` also include `query`, returning `400` otherwise.
-- Fix dropping nested object fields to only remove dot-delimited children, preserving similarly-prefixed top-level fields.
-- Fix conversation and natural language search model updates when the model ID changes, returning `409` on ID conflicts.
-- **[v30.1]** Fixed precision issue with search latency metric in `/stats.json` endpoint.
-- **[v30.2]** Fixed incorrect handling of numeric `!=` filters in both lazy and eager filter execution, including explicit not-equals lists on range-indexed numeric fields.
-- **[v30.2]** Fixed highlighting to correctly mark single-token phrase matches and to avoid race conditions during union searches that run alongside concurrent writes.
-- **[v30.2]** Fixed missing `synonyms`, `stem`, and `stemming_dictionary` fields in curation GET responses.
-- **[v30.2]** Fixed a number of edge cases in diversity search.
-- **[v30.2]** Fixed union search deduplication so curated pinned hits are no longer collapsed.
-- **[v30.2]** Fixed a bug related to reference faceting.
-- **[v30.2]** Fixed vector search behavior so zero-match phrase queries still preserve vector search results.
-- **[v30.2]** Fixed scoped API key handling so embedded collection parameters can supply a missing collection in multi-search requests.
-- **[v30.2]** Fixed conversation search error handling so failed searches do not incorrectly reuse the first search collection.
-- **[v30.2]** Fixed search cache keying so scoped API key parameters and request-specific embedded params do not collide in the cache.
-- **[v30.2]** Fixed JSON response escaping by using `nlohmann::json::dump()` when serializing response payloads.
-- **[v30.2]** Fixed `/health` responsiveness during heavy bulk inserts by routing health checks to the meta thread pool.
-- **[v30.2]** Fixed HTTP/2 async import teardown on early exit.
+- Fixed queries with several quoted phrases returning documents that match only some of them.
+- Fixed a few ranking bugs with `prioritize_token_position`, multiple `_eval()` sort expressions or synonyms that share a long prefix.
+- Fixed some Japanese queries not matching identical text in fields with `locale: ja`.
+- Fixed string and numeric filters dropping or duplicating hits in some cases.
+- Fixed hangs and wrong matches with some nested object filters, including on values an update removed.
+- Fixed prefix filters matching too few documents in export and delete-by-filter requests.
+- Fixed exports with `include_fields` or `exclude_fields` returning error lines for documents deleted during the export.
+- Fixed searches with a scoped API key failing with `Collection not found` when the key's preset supplies the collection.
+- Fixed searches failing on unknown JOIN reference fields in `query_by` or `group_by` when the `validate_field_names` search parameter is `false`.
+- Fixed analytics events with missing or invalid fields not getting a response.
+- Fixed missing groups, facets and counts for `group_by` with vector or hybrid search.
+- Fixed Union search returning fewer hits than `found`, or a `found` that changes between pages.
+- Fixed a few highlighting bugs with exact phrases and multibyte characters.
+- Fixed crashes when a synonym set, curation set or collection `metadata` is changed during searches.
+- Fixed a few bugs in curation rules with pinned hits, `filter_by` and stemmed fields.
+- Fixed a few bugs in synonym and curation set updates, including `PUT` keeping old items that the new set leaves out.
+- Fixed a few crashes, hangs and missing fields with nested JOINs, JOIN filters and JOIN facets.
+- Fixed JOINs failing or document counts drifting after concurrent writes to related collections, or a restart during an import.
+- Fixed JOINs on reference fields that point to a collection alias breaking after a restart, or when the alias is created later.
+- Fixed follower nodes stalling while replaying writes to collections with `async_reference` fields.
+- Fixed import lines that fail an `async_reference` update staying in the collection.
+- Fixed a few bugs in conversational search with `multi_search`, Union search and grouped results.
+- Fixed conversational search answers missing words, or hanging on errors, with some LLM providers.
+- Fixed conversational search returning a cached answer when `use_cache` is set.
+- Fixed Natural Language Search running the original query instead of the generated one.
+- Fixed Natural Language Search failing with newer OpenAI models or crashing on some model responses.
+- Fixed Natural Language Search models going missing after a restart or a snapshot restore.
+- Fixed updates and upserts regenerating embeddings when the request already includes the vector.
+- Fixed auto-embedding fields being dropped on restart while the remote model is unreachable.
+- Fixed remote embedding queries using the wrong GCP region, or an old `api_key` after the model's `api_key` is updated.
+- Fixed slow and inaccurate transcription of stereo recordings in voice queries.
+- Fixed crashes during an import when a snapshot is taken or a collection with nested fields is read.
+- Fixed gzip-compressed imports failing on ARM64.
+- Fixed searches returning fewer hits than `found` while an import is running.
+- Fixed deleted or updated documents still counting in `found` when searching fields with stemming or field-level `token_separators`.
+- Fixed documents with a required `store: false` field, or updated stemming dictionary words, going missing after a restart.
+- Fixed large deletes by filter bringing documents back after a restart.
+- Fixed stale values left behind when a schema update drops or re-adds a field.
+- Fixed a rejected schema change still being applied to the collection.
+- Fixed a few crashes under concurrent search load.
+- Fixed occasional crashes and index corruption when collections load in parallel at startup.
+- Fixed the server crashing at startup under WSL, or hanging when the data directory or a collection fails to load.
+- Fixed document writes stalling under sustained search load, during an on-disk compaction or behind a stalled import.
+- Fixed writes staying rejected with `OUT_OF_MEMORY` after memory is freed.
+- Fixed the `typesense_memory_resident_bytes` metric in `/metrics.json` reporting the wrong value.
+- Fixed a node staying unhealthy after restoring a snapshot taken during writes.
+- Fixed nodes failing to start or losing peers when peer hostnames don't resolve.
+- Fixed writes sent to a follower being rejected by strict HTTP proxies such as Envoy.
+- Fixed search analytics not counting searches served from the response cache or made through Union search.
+- Fixed search analytics memory growing with the number of distinct users.
 
 ### Deprecations / behavior changes
 
-- ⚠️ **Synonyms** are no longer nested under Collections. We now have a top-level resource called a "**Synonym Set**" which is a list of synonyms that can be attached to one or more collections, or can be dynamically sent as a search parameter. Existing synonyms will be auto-migrated to synonym sets automatically on upgrading. [(Docs)](https://typesense.org/docs/30.1/api/synonyms.html)
-- ⚠️ **Synonym API Key Actions** have changed. Since the synonym API route changed from `/collections/{collection}/synonyms` to `/synonym_sets`, API keys scoped to `synonyms:*` actions will **not** grant access to the new synonym set endpoints (resulting in `401 Unauthorized`). You need to create new API keys using `synonym_sets:*` actions instead (e.g. `synonym_sets:get`, `synonym_sets:list`, `synonym_sets:upsert`, `synonym_sets:delete`). Since there is no update endpoint for API keys, you will need to create new keys and then delete the old ones. [(Docs)](https://typesense.org/docs/30.1/api/api-keys.html#synonym-set-actions)
-- ⚠️ **Overrides** (aka Curation Rules) are no longer nested under Collections. Similar to synonym sets, we now have a top-level resource called a "**Curation Set**" that can be attached to one or more collections, or can be dynamically sent as a search parameter. Existing overrides will be auto-migrated to curation sets automatically on upgrading. The [`override_tags`](https://typesense.org/docs/29.0/api/search.html#ranking-and-sorting-parameters) parameter has also been renamed to `curation_tags`. [(Docs)](https://typesense.org/docs/30.1/api/curation.html)
-- ⚠️ The structure of **Analytics Rules** has changed. Old rules will be automatically migrated to the new structure internally. Read more here. [(Docs)](https://typesense.org/docs/30.1/api/analytics-query-suggestions.html)
-- The export endpoint doesn't stop streaming the response if an error is encountered while loading a document from disk. The error is logged and is also returned in the response stream.
-- Collections having references to each other are not allowed. If mutual reference is detected, the reference field will not be indexed.
+- ⚠️ **Field type changes** in a schema update are now limited to `int32` to `int64` and `int32[]` to `int64[]`, except for `auto`, `string*` and dynamic fields. Any other type change returns `400`, and needs a reindex into a new collection. [(Docs)](https://typesense.org/docs/31.0/api/collections.html#modifying-an-existing-field)
+- ⚠️ The **API key action** for `GET /operations/schema_changes` is now `operations/schema_changes:get`. Keys that grant `operations/schema_changes:list` need the new action. [(Docs)](https://typesense.org/docs/31.0/api/api-keys.html#operations)
+- ⚠️ Typesense now verifies the **TLS certificates** of remote embedding endpoints, LLM endpoints and model downloads. Endpoints with a private CA need its bundle set in the new `http-client-ca-certificate` server-side parameter. [(Docs)](https://typesense.org/docs/31.0/api/server-configuration.html#ssl-https)
+- With `facet_by=*`, facet values found in fewer than half of the matching documents are no longer returned. Setting the new `facet_min_occurrence_ratio` search parameter to `0` returns all of them. [(Docs)](https://typesense.org/docs/31.0/api/search.html#facet_min_occurrence_ratio)
+- A `q` made only of punctuation or symbols now returns no results. Previously it matched every document. [(Docs)](https://typesense.org/docs/31.0/api/search.html#q)
+- Creating a collection so that two collections reference each other now returns `400`, and an alias update that would do so is rejected. Previously the request succeeded and the reference field was left unindexed, as announced in [v30.0](https://typesense.org/docs/30.0/api/#deprecations-behavior-changes). [(Docs)](https://typesense.org/docs/31.0/api/joins.html#mutual-references)
+- In Linux containers with a memory limit, Typesense now measures memory use against that limit. Low-memory write rejection and the `system_memory_*` values in `/metrics.json` now use that limit. [(Docs)](https://typesense.org/docs/31.0/api/server-configuration.html#resource-usage)
+- New DEB and RPM installs run Typesense as a `typesense` system user. Existing installs will keep running as root. [(Docs)](https://typesense.org/docs/guide/install-typesense.html#deb-package-on-ubuntu-debian)
+- Typesense now applies default limits to request body size, query length, `limit_hits`, the number of searches in a `multi_search` request and a few other request parameters. Search queries longer than 512 words are now truncated, and a `multi_search` request over its limit returns `400`. [(Docs)](https://typesense.org/docs/31.0/api/server-configuration.html#search-limits)
+- A gzip-compressed write request now returns `422` when any one chunk of its body decompresses past 64 MiB. A request that hits this limit has to be sent uncompressed.
+- A negated prefix filter now returns `400` when its prefix matches more words than the `max_filter_by_candidates` search parameter allows. [(Docs)](https://typesense.org/docs/31.0/api/search.html#max_filter_by_candidates)
+- Some malformed `filter_by` and `vector_query` values that were previously accepted now return `400`.
+- API key restrictions are now enforced more strictly in a few cases. We recommend testing your scoped keys on staging before upgrading.
 
 ## Upgrading
 
@@ -147,15 +129,16 @@ We'd recommend testing on your development / staging environments before upgradi
 Follow this [upgrade guide](https://typesense.org/docs/guide/updating-typesense.html), depending on your mode of deployment.
 
 :::warning ⚠️ Breaking Changes
-Please make sure to **update your client libraries** to the latest version, **review the specific documentation links provided above** and make any required changes to your code base if you programmatically create these resources using the API, before upgrading to this version. If self-hosting, [**perform a snapshot**](https://typesense.org/docs/30.1/api/cluster-operations.html#create-snapshot-for-backups) before upgrading for the Synonyms & Overrides to be migrated to v30.
+Please review the documentation links provided above and make any required changes to your code base before upgrading to this version.
 :::
 
 ## Downgrading
 
-If you use synonyms, overrides (curation rules) or analytics rules in previous versions of Typesense, we will auto-migrate them to the new resources (Synonym Sets, Curation Sets and the new format for analytics rules) on upgrading.
-However, if you make any changes to these resources, and then downgrade later, those changes will not be ported back to the old version after downgrade.
+If you use synonyms, overrides (curation rules) or analytics rules in previous versions of Typesense, we will auto-migrate them to the new resources (Synonym Sets, Curation Sets and the new format for analytics rules) on upgrading. However, if you make any changes to these resources, and then downgrade later, those changes will not be ported back to the old version after downgrade.
 
-Besides the above caveat, you can safely downgrade to any version above `v27`.
+Earlier versions ignore the new `joins` API key property, so a key that sets it will lose its JOIN restrictions after a downgrade. We recommend deleting those keys before downgrading.
+
+Besides the above caveats, you can safely downgrade to any version above `v27`.
 
 
 <RedirectOldLinks />
