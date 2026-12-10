@@ -1330,7 +1330,7 @@ To update multiple documents, use the import endpoint with [`action=update`](#ac
 
 To update all documents that match a given `filter_by` query:
 
-<Tabs :tabs="['JavaScript','PHP','Python','Ruby','Dart','Java','Go','Shell']">
+<Tabs :tabs="['JavaScript','PHP','Python','Ruby','Java','Go','Shell']">
   <template v-slot:JavaScript>
 
 ```js
@@ -1373,18 +1373,6 @@ document = {
 }
 
 client.collections['companies'].documents.update(document, filter_by: 'num_employees:>1000')
-```
-
-  </template>
-  <template v-slot:Dart>
-
-```dart
-final document = {
-  'tag': 'large'
-};
-
-// typesense-dart 0.6.0 has no update-by-query method: documents.update() sends a
-// single-document POST with action=update. Use the Shell example instead.
 ```
 
   </template>
@@ -1657,7 +1645,7 @@ Or if you have a `bool` field called `in_stock` in your documents, you can use `
 
 You can remove all documents from a collection while keeping the collection and schema intact by using the truncate operation.
 
-<Tabs :tabs="['JavaScript','PHP','Python','Ruby','Dart','Java','Swift','Shell']">
+<Tabs :tabs="['JavaScript','PHP','Python','Ruby','Dart','Java','Shell']">
   <template v-slot:JavaScript>
 
 ```js
@@ -1698,14 +1686,6 @@ await client.collection('companies').documents.delete({'truncate': 'true'});
 
 ```java
 Map<String, Object> response = client.collections("companies").documents().delete(new DeleteDocumentsParameters().truncate(true));
-```
-
-  </template>
-  <template v-slot:Swift>
-
-```swift
-// typesense-swift v1.0.1 has no truncate option: DeleteDocumentsParameters only takes
-// filterBy, batchSize and ignoreNotFound. Use the Shell example instead.
 ```
 
   </template>
