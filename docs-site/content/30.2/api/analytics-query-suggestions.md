@@ -1340,7 +1340,7 @@ the `popularity` field by 1 every time a `click` event is sent to Typesense that
 
 ### Sending click events
 
-Once this counter rule is in-place, you can send start sending click events using the event name that we configured in the counter rule
+Once this counter rule is in-place, you can start sending click events using the event name that we configured in the counter rule
 earlier (`product_clicks`):
 
 <Tabs :tabs="['JavaScript','Ruby','Go','Python','Shell']">
@@ -1989,8 +1989,8 @@ typesense.analytics.rules().retrieve({ rule_tag: 'homepage' })
 # Retrieve all rules
 typesense.analytics.rules.retrieve
 
-# Optionally filter by rule_tag (retrieve takes no filter, so filter the result)
-typesense.analytics.rules.retrieve.select { |rule| rule['rule_tag'] == 'homepage' }
+# Optionally filter by rule_tag
+typesense.analytics.rules.retrieve(rule_tag: 'homepage')
 ```
 
   </template>
