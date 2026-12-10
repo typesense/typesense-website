@@ -216,7 +216,7 @@ curl "http://localhost:8108/stemming/dictionaries/irregular-plurals" -X DELETE \
 </Tabs>
 
 :::warning NOTE
-Deleting a dictionary doesn't check whether a collection field still uses it. If one does, the delete affects search results. Searches stop converting words, but documents indexed before the delete keep their converted words. So a search for "people" can miss documents that contain "people". Before you delete a dictionary, [drop the fields that use it and add them back](./collections.md#modifying-an-existing-field) without `stem_dictionary`.
+Deleting a dictionary doesn't check whether a collection field still uses it. If one does, the delete affects search results. Searches stop converting words, but documents indexed before the delete keep their converted words until they are re-indexed. So a search for "people" can miss documents that contain "people". Before you delete a dictionary, [drop the fields that use it and add them back](./collections.md#modifying-an-existing-field) without `stem_dictionary`.
 :::
 
 ## Best Practices
