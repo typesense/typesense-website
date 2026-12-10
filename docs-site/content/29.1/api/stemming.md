@@ -120,7 +120,7 @@ When configuring a field for stemming:
 
 1. Using `"stem": true` alone applies the default Porter stemmer algorithm
 1. Using `"stem_dictionary": "dictionary_name"` automatically enables stemming functionality (`"stem": true` is implied)
-1. When both options are set on the same field, only the dictionary is used. Words that are not in the dictionary are not stemmed, so add them to the dictionary if you need them stemmed.
+1. When you set both options on the same field, Typesense only uses the dictionary. Words that aren't in the dictionary won't be stemmed, so add them to the dictionary if you need them stemmed.
 
 When you specify only `stem_dictionary` in your configuration, you'll notice `"stem": true` appears automatically in your schema because the system enables basic stemming by default when dictionary stemming is configured.
 :::
