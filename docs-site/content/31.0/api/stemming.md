@@ -78,8 +78,6 @@ curl "http://localhost:8108/stemming/dictionaries/import?id=irregular-plurals" \
 
 #### Sample Response
 
-The import returns the lines it received, as plain text:
-
 <Tabs :tabs="['JSONLines']">
   <template v-slot:JSONLines>
 
@@ -216,7 +214,7 @@ curl "http://localhost:8108/stemming/dictionaries/irregular-plurals" -X DELETE \
 </Tabs>
 
 :::warning NOTE
-When you delete a dictionary, Typesense doesn't check whether a collection field still uses it. If a field does, searches will stop converting words, but documents indexed before the delete will keep their converted words until you re-index them. So a search for "people" can miss documents that contain "people". Before you delete a dictionary, [drop the fields that use it and add them back](./collections.md#modifying-an-existing-field) without `stem_dictionary`.
+When you delete a dictionary, Typesense won't check whether a collection field uses it. If a field does, searches will stop stemming words with that dictionary, but documents indexed before the delete will keep their stemmed words. So a search for "people" can miss documents that were indexed with "person". Before you delete a dictionary, you want to [drop the fields that use it and add them back](./collections.md#modifying-an-existing-field) without `stem_dictionary`.
 :::
 
 ## Best Practices
