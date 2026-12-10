@@ -175,6 +175,7 @@ module.exports = {
           'Conversational Search with Paul Graham Essays',
         ],
         ['/guide/reference-implementations/ai-image-search.md', 'AI Image Search'],
+        ['/guide/reference-implementations/podcasts-voice-search.md', 'Podcasts Voice Search'],
         ['/guide/reference-implementations/nl-search-restaurants.md', 'Natural Language Search Restaurants'],
         ['/guide/reference-implementations/boolean-search.md', 'Boolean Search'],
       ],

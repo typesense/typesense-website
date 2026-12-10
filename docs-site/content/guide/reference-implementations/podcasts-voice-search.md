@@ -1,3 +1,7 @@
+---
+description: "Search 96K podcasts by voice with Typesense voice query, using React and the Typesense JavaScript client."
+---
+
 # Podcasts Voice Search
 
 This demo lets you search across 96K podcasts by recording and sending a short audio clip of your voice to Typesense.
