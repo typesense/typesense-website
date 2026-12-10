@@ -1015,7 +1015,7 @@ The drop request returns only after this compaction finishes.
 
 You can remove all documents from a collection while keeping the collection and schema intact by using the truncate operation.
 
-<Tabs :tabs="['JavaScript','PHP','Python','Ruby','Dart','Java','Swift','Shell']">
+<Tabs :tabs="['JavaScript','PHP','Python','Ruby','Dart','Java','Shell']">
   <template v-slot:JavaScript>
 
 ```js
@@ -1056,14 +1056,6 @@ await client.collection('companies').documents.delete({'truncate': 'true'});
 
 ```java
 Map<String, Object> response = client.collections("companies").documents().delete(new DeleteDocumentsParameters().truncate(true));
-```
-
-  </template>
-  <template v-slot:Swift>
-
-```swift
-// typesense-swift v1.0.1 has no truncate option: DeleteDocumentsParameters only takes
-// filterBy, batchSize and ignoreNotFound. Use the Shell example instead.
 ```
 
   </template>
@@ -1108,7 +1100,7 @@ Typesense supports updating all fields **except** the `id` field (since it's a s
 Let's see how we can add a new `company_category` field to the `companies` collection and also drop the existing
 `num_employees` field.
 
-<Tabs :tabs="['JavaScript','PHP','Python','Ruby','Dart','Java','Go','Swift','Shell']">
+<Tabs :tabs="['JavaScript','PHP','Python','Ruby','Dart','Java','Go','Shell']">
   <template v-slot:JavaScript>
 
 ```js
@@ -1214,13 +1206,6 @@ updateSchema := &api.CollectionUpdateSchema{
 }
 
 client.Collection("companies").Update(context.Background(), updateSchema)
-```
-
-</template>
-<template v-slot:Swift>
-
-```swift
-// typesense-swift v1.0.1 has no collection update method. Use the Shell example instead.
 ```
 
 </template>
