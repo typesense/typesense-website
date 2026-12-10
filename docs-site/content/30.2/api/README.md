@@ -2,7 +2,7 @@
 title: "Typesense API Documentation v{{ $page.typesenseVersion }}"
 description: "Typesense v30.2 API reference covers endpoints, parameters, release changes, and guidance for upgrading or downgrading Typesense Server."
 sitemap:
-  priority: 0.7
+  priority: 0.3
 ---
 
 # Typesense API Reference for v{{ $page.typesenseVersion }}

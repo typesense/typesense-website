@@ -3,7 +3,7 @@ title: "Typesense Search API Parameters"
 description: "Use the Typesense Search API with query parameters for full-text search, filters, facets, sorting, grouping, typo tolerance, and pagination."
 sidebarDepth: 2
 sitemap:
-  priority: 0.7
+  priority: 0.3
 ---
 
 # Search

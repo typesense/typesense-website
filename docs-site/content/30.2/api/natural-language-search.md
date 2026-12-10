@@ -2,7 +2,7 @@
 title: "Natural Language Search API"
 description: "Use the Typesense Natural Language Search API to turn plain-English requests into structured query, filter, and sort parameters with an LLM."
 sitemap:
-  priority: 0.7
+  priority: 0.3
 ---
 
 # Natural Language Search
