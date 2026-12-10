@@ -70,7 +70,8 @@ To include all fields in the collection we should use an asterisk `*`:
 {
   "collection": "books",
   "include_fields": "$authors(*)",
-  "q": "famous"
+  "q": "famous",
+  "query_by": "title"
 }
 ```
 
@@ -356,7 +357,8 @@ by using the `merge` strategy:
 {
   "collection": "books",
   "include_fields": "$authors(*, strategy: merge)",
-  "q": "famous"
+  "q": "famous",
+  "query_by": "title"
 }
 ```
 
