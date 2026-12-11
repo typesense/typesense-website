@@ -352,7 +352,7 @@ When you do a search query on this automatically-generated vector field, your se
 
 ### Creating an auto-embedding field
 
-To create a field that automatically embeds other string or string array fields, you need to set the `embed` property of the field. 
+To create a field that automatically embeds other string or string array fields, you need to set the `embed` property of the field.
 
 Here's an example:
 

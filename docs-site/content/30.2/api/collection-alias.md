@@ -3,7 +3,7 @@ title: "Typesense Collection Aliases"
 description: "Use Typesense collection aliases to point a virtual name at a collection, switch indexes without client changes, and support zero-downtime reindexing."
 sidebarDepth: 1
 sitemap:
-  priority: 0.7
+  priority: 0.3
 ---
 
 # Collection Alias

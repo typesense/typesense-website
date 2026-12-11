@@ -3,7 +3,7 @@ title: "Conversational Search and RAG API"
 description: "Build ChatGPT-style conversational Q&A over your indexed data using Typesense built-in RAG pipeline backed by the vector store and pluggable LLM models."
 sidebarDepth: 2
 sitemap:
-  priority: 0.7
+  priority: 0.3
 ---
 
 # Conversational Search (RAG)

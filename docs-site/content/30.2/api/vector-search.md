@@ -3,7 +3,7 @@ title: "Typesense Vector Search and Embeddings"
 description: "Index embeddings from any ML model and run nearest-neighbor (KNN) queries for semantic search, recommendations, hybrid search, visual search, and RAG."
 sidebarDepth: 2
 sitemap:
-  priority: 0.7
+  priority: 0.3
 ---
 
 # Vector Search
@@ -929,7 +929,31 @@ curl 'http://localhost:8108/collections' \
 
 When you create a collection with the schema above, the `all-MiniLM-L12-v2` model will be downloaded and your documents will be automatically embedded by this model and will be stored in the `embedding` field.
 
-See our [Hugging Face repo](https://huggingface.co/typesense/models/tree/main) for all officially supported models.
+#### Built-in text embedding models
+
+| Model | Embedding Dimensions | Languages | Parameters |
+|---|---|---|---|
+| `all-MiniLM-L12-v2` | 384 | English | 33.4M |
+| `distilbert-base-uncased` | 768 | English | 66M |
+| `distiluse-base-multilingual-cased-v2` | 512 | 50+ | 135M |
+| `e5-large-v2` | 1024 | English | 335M |
+| `e5-large` | 1024 | English | 335M |
+| `e5-small-v2` | 384 | English | 33.4M |
+| `e5-small` | 384 | English | 33.4M |
+| `finbert` | 768 | English | 110M |
+| `GATE-AraBert-v1` | 768 | Arabic | 135M |
+| `gte-large` | 1024 | English | 335M |
+| `gte-small` | 384 | English | 34M |
+| `jina-embeddings-v2-base-en` | 768 | English | 137M |
+| `multilingual-e5-base` | 768 | 100+ | 278M |
+| `multilingual-e5-large` | 1024 | 100+ | 560M |
+| `multilingual-e5-small` | 384 | 100+ | 118M |
+| `nomic-embed-text-v1.5` | 768 | English | 137M |
+| `paraphrase-MiniLM-L6-v2` | 384 | English | 22.7M |
+| `paraphrase-multilingual-mpnet-base-v2` | 768 | 50+ | 278M |
+| `snowflake-arctic-embed-m` | 768 | English | 110M |
+
+See our [Hugging Face repo](https://huggingface.co/typesense/models/tree/main) for more details about the officially supported models.
 If you need support for additional publicly-available models, feel free to convert the model to ONNX format and send a PR to our [Hugging Face models repo](https://huggingface.co/typesense/models/tree/main).
 
 ### Using a GPU (optional)
@@ -2828,6 +2852,38 @@ For this example, when you index a document:
 
 ```
 The text used to generate embeddings for the `embedding` field will be `passage: ABCD` instead of `ABCD`. And when you query, if your query is `EFGH`, it will be embedded as `query: EFGH` instead of `EFGH`.
+
+### Providing pre-generated document embeddings for auto-embedding fields
+
+If a new document already contains a value for an auto-embedding field, Typesense will skip embedding generation for that document and index the vector you provided as-is.
+
+So you can generate document embeddings in your own indexing pipeline and include them in the documents you send.
+At search time, Typesense generates the query embedding using the model configured on the field.
+
+This is useful when you bulk-import a lot of documents, since Typesense has to run the model on every document before it can index it.
+With a built-in model, Typesense uses the same model instance to embed documents and queries (and the same GPU, if you have one), so a large import will slow down semantic and hybrid searches on that node.
+
+Here's how you can import documents that already carry their embedding vector into the `products` collection [defined above](#creating-an-auto-embedding-field):
+
+```bash
+curl "http://localhost:8108/collections/products/documents/import?action=create" \
+      -H "X-TYPESENSE-API-KEY: ${TYPESENSE_API_KEY}" \
+      -X POST \
+      -d '{"product_name": "Cell phone", "categories": ["electronics"], "embedding": [0.241, 0.909, ...]}
+{"product_name": "Laptop", "categories": ["electronics"], "embedding": [0.394, 0.481, ...]}'
+```
+
+:::warning Use the same model and prefixes
+The document embeddings you provide need to come from the model configured in `model_config`, otherwise the search results won't be relevant.
+
+If the model uses an [indexing prefix](#indexing-prefix-and-query-prefix), you also need to add that prefix to the document text yourself before embedding.
+For example, the `ts/e5-*` models embed documents as `passage: <text>` and queries as `query: <text>`.
+:::
+
+:::tip Updates
+When you change an `embed.from` field of an existing document, Typesense will regenerate the embedding and discard the vector you sent in the same request.
+To keep your own vector, send the vector in a separate update that doesn't touch the `embed.from` fields.
+:::
 
 ## Nearest-neighbor vector search
 

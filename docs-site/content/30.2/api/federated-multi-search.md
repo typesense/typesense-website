@@ -3,7 +3,7 @@ title: "Multi-Search API | Federated Search Across Collections"
 description: "Run multiple search requests in a single HTTP call. Federated mode returns each result independently; union mode merges them into one ranked list."
 sidebarDepth: 1
 sitemap:
-  priority: 0.7
+  priority: 0.3
 ---
 
 # Multi-Search API (Federated and Union Search)

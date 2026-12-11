@@ -89,7 +89,7 @@ Upload this dictionary using the stemming dictionary API:
 curl -X POST \
   -H "X-TYPESENSE-API-KEY: ${TYPESENSE_API_KEY}" \
   --data-binary @plurals.jsonl \
-  "http://localhost:8108/stemming/dictionary/import?id=my_dictionary"
+  "http://localhost:8108/stemming/dictionaries/import?id=my_dictionary"
 ```
 
 Then enable the dictionary in your collection schema by setting the `stem_dictionary` parameter:

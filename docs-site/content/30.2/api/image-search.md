@@ -3,7 +3,7 @@ title: "Image Search API with CLIP Embeddings"
 description: "Index and search images using Typesense built-in CLIP model. Search by text description or find visually similar images via embedding-based KNN."
 sidebarDepth: 2
 sitemap:
-  priority: 0.7
+  priority: 0.3
 ---
 
 # Image Search API
@@ -52,6 +52,11 @@ Here's the [collection schema](./collections.md#create-a-collection) to use:
 Notice the new data type called `type: image` for the field named `image`, which is a base64 encoded string of the image in BMP, JPG or PNG formats.
 
 The `store: false` property in the field definition tells Typesense to use the field only for generating the embeddings, and to then discard the image from the document and not store it on disk. 
+
+:::tip
+If you set `store: false` on the image field, image search will keep working after a restart, because Typesense stores the `embedding` field it generates from the image.
+Before you use `store: false` on any other field, read the [note on `store: false`](./collections.md#store-false-values).
+:::
 
 You can also combine text and image into a single embedding with a collection schema like the following:
 

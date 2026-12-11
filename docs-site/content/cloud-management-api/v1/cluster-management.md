@@ -46,6 +46,7 @@ curl -X POST --location "https://cloud.typesense.org/api/v1/clusters" \
     "id": "az9p28gwxfdsye40d",
     "name": null,
     "external_reference": null,
+    "tags": {},
     "memory": "0.5_gb",
     "vcpu": "2_vcpus_1_hr_burst_per_day",
     "gpu": "no",
@@ -97,6 +98,7 @@ You can use any of the following parameters inside the payload of the above API 
 - [typesense_server_version](#typesense-server-version)
 - [name](#name)
 - [external_reference](#external-reference)
+- [tags](#tags)
 - [auto_upgrade_capacity](#auto-upgrade-capacity)
 
 #### `memory`
@@ -335,6 +337,7 @@ Only one cluster in your account can have a given `external_reference`. So if a 
     "id": "az9p28gwxfdsye40d",
     "name": null,
     "external_reference": "env-1234",
+    "tags": {},
     "memory": "0.5_gb",
     "vcpu": "2_vcpus_1_hr_burst_per_day",
     "gpu": "no",
@@ -375,6 +378,29 @@ The existing cluster could still be provisioning. So you want to check its `stat
 Once you terminate a cluster, its `external_reference` can be used for a new cluster. If the existing cluster never came up, set its `external_reference` to `null` with [Update cluster attributes](#update-cluster-attributes) to free it.
 
 Default: `null`
+
+#### `tags`
+
+Your own key/value labels for the cluster, such as the client or team it belongs to. You can [list only the clusters that have a tag](#list-all-clusters), and add up [each cluster's costs](./cluster-usage-and-costs.md#list-costs-by-cluster) by tag.
+
+Here's an example:
+
+```json
+{
+  "tags": {
+    "client": "acme",
+    "env": "prod"
+  }
+}
+```
+
+A cluster can have up to 50 tags. Keys can be 1 to 128 characters long and values 0 to 256. Both are case-sensitive and can use letters, numbers, spaces and `+ - = . _ : / @`, but can't start or end with a space.
+
+If a tag isn't valid, the API returns HTTP `400` with `"error": "invalid_tags"`.
+
+A [clone](./cluster-cloning.md) or a cluster [restored from a backup](./cluster-backups.md#restore-a-backup) starts with the source cluster's tags.
+
+Default: `{}`
 
 #### `auto_upgrade_capacity`
 
@@ -661,6 +687,10 @@ curl -X GET --location "https://cloud.typesense.org/api/v1/clusters/<ClusterID>"
   "id": "nuj9s7k6vplrg15yp",
   "name": null,
   "external_reference": null,
+  "tags": {
+    "client": "acme",
+    "env": "prod"
+  },
   "memory": "0.5_gb",
   "vcpu": "2_vcpus_1_hr_burst_per_day",
   "gpu": "no",
@@ -731,6 +761,7 @@ curl -X GET --location "https://cloud.typesense.org/api/v1/clusters" \
       "id": "az9p28gwxfdsye40d",
       "name": null,
       "external_reference": null,
+      "tags": {},
       "memory": "0.5_gb",
       "vcpu": "2_vcpus_1_hr_burst_per_day",
       "gpu": "no",
@@ -774,6 +805,7 @@ curl -X GET --location "https://cloud.typesense.org/api/v1/clusters" \
 | `per_page` | Optional | The number of results per page. Default: `10` |
 | `page`     | Optional | Page number to fetch. Default: `1` |
 | `external_reference` | Optional | Only return clusters with this [`external_reference`](#external-reference), including terminated ones that had it. |
+| `tags[<key>]` | Optional | Only return clusters where the [tag](#tags) `<key>` has exactly this value (case-sensitive). Pass more than one to return only clusters that have all of them, for example `tags[client]=acme&tags[env]=prod`. |
 
 ## Update cluster attributes
 
@@ -797,6 +829,7 @@ curl -X PATCH --location "https://cloud.typesense.org/api/v1/clusters/<ClusterID
 | `auto_upgrade_capacity` | Optional | See [`auto_upgrade_capacity`](#auto-upgrade-capacity). |
 | `name`                  | Optional | See [`name`](#name). |
 | `external_reference`    | Optional | See [`external_reference`](#external-reference). Set it to `null` to clear it. |
+| `tags`                  | Optional | See [`tags`](#tags) and [Update tags](#update-tags). |
 
 **Response:**
 
@@ -807,6 +840,7 @@ curl -X PATCH --location "https://cloud.typesense.org/api/v1/clusters/<ClusterID
     "id": "az9p28gwxfdsye40d",
     "name": "New Name",
     "external_reference": null,
+    "tags": {},
     "memory": "0.5_gb",
     "vcpu": "2_vcpus_1_hr_burst_per_day",
     "gpu": "no",
@@ -839,6 +873,25 @@ curl -X PATCH --location "https://cloud.typesense.org/api/v1/clusters/<ClusterID
   }
 }
 ```
+
+### Update tags
+
+Only the tags you send change: a key with a value adds or changes that tag, and a key set to `null` removes it.
+
+Here's an example that changes `env` to `prod` and removes `team`:
+
+```json
+{
+  "tags": {
+    "env": "prod",
+    "team": null
+  }
+}
+```
+
+To remove every tag, send `"tags": null`.
+
+The [limits](#tags) apply to the tags after the update, so adding a tag to a cluster that already has 50 returns HTTP `400` with `"error": "invalid_tags"` and changes nothing in the request.
 
 ## Terminate cluster
 

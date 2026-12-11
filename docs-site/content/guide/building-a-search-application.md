@@ -634,7 +634,7 @@ searchParameters := &api.SearchCollectionParams{
   SortBy:   &([]string{"publication_year:desc"}),
 }
 
-client.Collection("companies").Documents().Search(context.Background(), searchParameters)
+client.Collection("books").Documents().Search(context.Background(), searchParameters)
 ```
 
   </template>
@@ -760,7 +760,7 @@ client.collections['books'].documents.search(search_parameters)
 SearchParameters searchParameters = new SearchParameters()
                                                 .q("experyment")
                                                 .addQueryByItem("title")
-                                                .addFacetByItem("authors_facet")
+                                                .addFacetByItem("authors")
                                                 .addSortByItem("average_rating:desc");
 SearchResult searchResult = client.collections("books").documents().search(searchParameters);
 ```
@@ -776,7 +776,7 @@ searchParameters := &api.SearchCollectionParams{
   SortBy:   &([]string{"average_rating:desc"}),
 }
 
-client.Collection("companies").Documents().Search(context.Background(), searchParameters)
+client.Collection("books").Documents().Search(context.Background(), searchParameters)
 ```
 
   </template>

@@ -3,7 +3,7 @@ title: "Typesense Search Curation API"
 description: "Curation sets let you pin, hide, or replace documents for specific queries to promote, demote, or substitute results without touching the underlying index."
 sidebarDepth: 2
 sitemap:
-  priority: 0.7
+  priority: 0.3
 ---
 
 # Curation

@@ -192,6 +192,19 @@ sudo systemctl start typesense-server.service
   - The admin API key is auto-generated and can be found inside the config file.
 - Logs are under `/var/log/typesense/`
 - Data dir is under `/var/lib/typesense/`
+- Starting with v31.0, new installs run Typesense as a `typesense` system user. If Typesense was already installed on the machine, it will keep running as root.
+
+:::tip Running an existing install as the typesense user
+On existing installs, the package will write the systemd drop-in file `/etc/systemd/system/typesense-server.service.d/00-run-as-root.conf`.
+To switch to the `typesense` user, give the `typesense` user read and write access to any data dir, log dir or TLS certificate files you've configured outside `/var/lib/typesense` and `/var/log/typesense`.
+Then delete the drop-in file and restart Typesense:
+
+```bash
+sudo rm /etc/systemd/system/typesense-server.service.d/00-run-as-root.conf
+sudo systemctl daemon-reload
+sudo systemctl restart typesense-server
+```
+:::
 
 :::warning Compatibility
 v26.0+ of Typesense Server requires Ubuntu 20 or later.
@@ -229,6 +242,7 @@ sudo systemctl start typesense-server.service
   - The admin API key is auto-generated and can be found inside the config file.
 - Logs are under `/var/log/typesense/`
 - Data dir is under `/var/lib/typesense/`
+- Starting with v31.0, new installs run Typesense as a `typesense` system user, while existing installs will keep running as root. To switch an existing install to the `typesense` user, follow the steps in the [DEB package](#deb-package-on-ubuntu-debian) section.
 
 :::warning Compatibility
 v26.0+ of Typesense Server requires recent versions of the Linux kernel.
@@ -350,11 +364,11 @@ sudo apt install ./typesense-gpu-deps-{{ $site.themeConfig.typesenseLatestVersio
 ```bash
 # x64
 curl -O https://dl.typesense.org/releases/{{ $site.themeConfig.typesenseLatestVersion }}/typesense-gpu-deps-{{ $site.themeConfig.typesenseLatestVersion }}-1.x86_64.rpm
-sudo apt install ./typesense-gpu-deps-{{ $site.themeConfig.typesenseLatestVersion }}-1.x86_64.rpm
+sudo yum install ./typesense-gpu-deps-{{ $site.themeConfig.typesenseLatestVersion }}-1.x86_64.rpm
 
 # arm64
 curl -O https://dl.typesense.org/releases/{{ $site.themeConfig.typesenseLatestVersion }}/typesense-gpu-deps-{{ $site.themeConfig.typesenseLatestVersion }}-1.aarch64.rpm
-sudo apt install ./typesense-gpu-deps-{{ $site.themeConfig.typesenseLatestVersion }}-1.aarch64.rpm
+sudo yum install ./typesense-gpu-deps-{{ $site.themeConfig.typesenseLatestVersion }}-1.aarch64.rpm
 ```
 
   </template>
@@ -363,7 +377,7 @@ sudo apt install ./typesense-gpu-deps-{{ $site.themeConfig.typesenseLatestVersio
 ```bash
 # x64
 curl -O https://dl.typesense.org/releases/{{ $site.themeConfig.typesenseLatestVersion }}/typesense-gpu-deps-{{ $site.themeConfig.typesenseLatestVersion }}-linux-amd64.tar.gz
-sudo apt install ./typesense-gpu-deps-{{ $site.themeConfig.typesenseLatestVersion }}-linux-amd64.tar.gz
+tar -xzf typesense-gpu-deps-{{ $site.themeConfig.typesenseLatestVersion }}-linux-amd64.tar.gz
 
 # arm64
 curl -O https://dl.typesense.org/releases/{{ $site.themeConfig.typesenseLatestVersion }}/typesense-gpu-deps-{{ $site.themeConfig.typesenseLatestVersion }}-linux-arm64.tar.gz

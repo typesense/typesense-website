@@ -473,8 +473,15 @@ curl "http://localhost:8108/health"
   </template>
 </Tabs>
 
-When a node is running out of memory / disk, the API response will have an additional `resource_error` field that's 
+When a node is running out of memory / disk, the API response will have an additional `resource_error` field that's
 set to either `OUT_OF_DISK` or `OUT_OF_MEMORY`.
+
+If you set the `--memory-used-max-percentage` server parameter below `100`, Typesense will report `OUT_OF_MEMORY` and reject writes once free memory falls below this threshold:
+`min(500MB, (100 - memory_used_max_percentage)% × total_memory)`
+
+For example, with `--memory-used-max-percentage=90` on an 8GB system:
+- Percentage-based threshold: (100-90)% × 8GB = 800MB free memory required
+- Final threshold: min(500MB, 800MB) = 500MB
 
 #### Definition
 `GET ${TYPESENSE_HOST}/health`

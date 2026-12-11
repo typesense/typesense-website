@@ -3,7 +3,7 @@ title: "Typesense Joins API"
 description: "Define reference fields between collections and run joined queries with one-to-one, one-to-many, and many-to-many relations across Typesense collections."
 sidebarDepth: 2
 sitemap:
-  priority: 0.7
+  priority: 0.3
 ---
 
 # JOINs
@@ -40,7 +40,8 @@ curl "http://localhost:8108/multi_search" -X POST \
                 {
                   "collection": "books",
                   "include_fields": "$authors(first_name,last_name)",
-                  "q": "famous"
+                  "q": "famous",
+                  "query_by": "title"
                 }
               ]
             }'
@@ -69,7 +70,8 @@ To include all fields in the collection we should use an asterisk `*`:
 {
   "collection": "books",
   "include_fields": "$authors(*)",
-  "q": "famous"
+  "q": "famous",
+  "query_by": "title"
 }
 ```
 
@@ -355,7 +357,8 @@ by using the `merge` strategy:
 {
   "collection": "books",
   "include_fields": "$authors(*, strategy: merge)",
-  "q": "famous"
+  "q": "famous",
+  "query_by": "title"
 }
 ```
 

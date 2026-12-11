@@ -212,3 +212,7 @@ Here are other Search UI libraries for Typesense:
 - [Typesense-MiniBar](https://github.com/jquery/typesense-minibar)
 - [Autocomplete.js](/guide/reference-implementations/typesense-autocomplete-js.md)
 - [DocSearch](/guide/docsearch.html)
+
+:::tip
+To build your own search UI without a UI library, use the [Typesense JavaScript client](https://github.com/typesense/typesense-js) to send search requests from the browser and render the results yourself. See [Typesense JS Client Tuning](./typesense-js-client-tuning.md) for how to configure the client in the browser.
+:::

@@ -170,7 +170,7 @@ By setting the `actions` scope to `["documents:search"]` and the `collections` s
 |actions	|yes	|List of allowed actions. See next table for possible values.|
 |collections	|yes	|List of collections that this key is scoped to. Supports regex. Eg: `coll.*` will match all collections that have "coll" in their name.|
 |description	|no	|Internal description to identify what the key is for|
-|expires_at	|no	|[Unix timestamp](https://www.epochconverter.com/) until which the key is valid.|
+|expires_at	|no	|[Unix timestamp](https://www.epochconverter.com/) in seconds until which the key is valid. Eg: `1906054106` |
 
 ### Sample actions
 
@@ -467,4 +467,4 @@ echo $scoped_api_key
   </template>
 </Tabs>
 
-You can also set a custom `expires_at` for a scoped API key. The expiration for a scoped API key should be less than the expiration of the parent API key with which it is generated.
+You can also set a custom `expires_at` (a Unix timestamp in seconds) for a scoped API key. The expiration for a scoped API key should be less than the expiration of the parent API key with which it is generated.

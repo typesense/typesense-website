@@ -103,6 +103,7 @@ module.exports = {
         ['/guide/docsearch', 'Search for Documentation Sites'],
         ['/guide/wordpress-search', 'Search for WordPress Sites'],
         ['/guide/magento2-search', 'Search for Magento Sites'],
+        ['/guide/shopify-search', 'Search for Shopify Sites'],
         ['/guide/angular-search-bar', 'Search Bar in Angular'],
         ['/guide/next-js-search-bar', 'Search Bar in Next.js'],
         ['/guide/nuxt-js-search-bar', 'Search Bar in Nuxt.js'],
@@ -174,6 +175,7 @@ module.exports = {
           'Conversational Search with Paul Graham Essays',
         ],
         ['/guide/reference-implementations/ai-image-search.md', 'AI Image Search'],
+        ['/guide/reference-implementations/podcasts-voice-search.md', 'Podcasts Voice Search'],
         ['/guide/reference-implementations/nl-search-restaurants.md', 'Natural Language Search Restaurants'],
         ['/guide/reference-implementations/boolean-search.md', 'Boolean Search'],
         ['/guide/reference-implementations/certificate-transparency-search.md', 'Certificate Transparency Search'],
@@ -224,6 +226,7 @@ module.exports = {
         ['/cloud-management-api/v1/search-insights', 'Search Insights'],
         ['/cloud-management-api/v1/synonym-suggestions', 'Synonym Suggestions'],
         ['/cloud-management-api/v1/analytics-rule-notifications', 'Analytics Rule Notifications'],
+        ['/cloud-management-api/v1/search-counts-by-date', 'Search Analytics By Date'],
       ],
     },
     {

@@ -3,7 +3,7 @@ title: "Geo Search API | Filter and Sort by Location"
 description: "Search and filter documents by latitude and longitude using geopoint fields. Supports radius, polygon, and bounding-box queries with distance-based sorting."
 sidebarDepth: 2
 sitemap:
-  priority: 0.7
+  priority: 0.3
 ---
 
 # Geo Search API

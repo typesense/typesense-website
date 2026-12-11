@@ -3,7 +3,7 @@ title: "Typesense Synonym Sets API"
 description: "Define one-way and multi-way synonym sets so queries match documents containing equivalent words (e.g. sneaker matches shoe), attached at search time."
 sidebarDepth: 1
 sitemap:
-  priority: 0.7
+  priority: 0.3
 ---
 
 # Synonym Sets
@@ -29,7 +29,7 @@ When using Synonym Sets and [Overrides](./curation.md) together, Overrides are h
 :::
 
 :::tip Locale-specific synonyms
-When a synonym has a `locale` specified, it will only be applied when the most weighted searched field has a matching locale. If no locale is specified for a synonym, it will be applied globally. This helps manage cases where the same word has different meanings across languages.
+When a synonym has a `locale` specified, it will only be applied when the field with the highest weight in `query_by` (the first field, when `query_by_weights` is not set) has the same locale. If no locale is specified for a synonym, it will only be applied when that field has no locale either. This helps manage cases where the same word has different meanings across languages. To apply the same synonym to fields with different locales, create one synonym item per locale.
 :::
 
 :::tip Phrase Match Queries & Filtering
@@ -110,7 +110,7 @@ synonym_set = {
 }
 
 # Creates/updates a synonym set called `clothing-synonyms`
-client.synonym_sets["clothing-synonyms"].upsert(synonym_set)
+client.synonym_sets.upsert("clothing-synonyms", synonym_set)
 ```
 
   </template>
@@ -125,24 +125,26 @@ SynonymSetCreateSchema synonymSet = new SynonymSetCreateSchema();
 synonymSet.addItemsItem(synonymItem);
 
 // Creates/updates a synonym set called `clothing-synonyms`
-client.synonymSets("clothing-synonyms").upsert(synonymSet);
+client.synonymSet("clothing-synonyms").upsert(synonymSet);
 ```
 
   </template>
   <template v-slot:Go>
 
 ```go
-synonymItem := &api.SynonymItemSchema{
-  ID:       "coat-synonyms",
+// Synonym sets need typesense-go v4 (module github.com/typesense/typesense-go/v4).
+// v3.2.0 has no synonym set API.
+synonymItem := api.SynonymItemSchema{
+  Id:       "coat-synonyms",
   Synonyms: []string{"blazer", "coat", "jacket"},
 }
 
 synonymSet := &api.SynonymSetCreateSchema{
-  Items: []*api.SynonymItemSchema{synonymItem},
+  Items: []api.SynonymItemSchema{synonymItem},
 }
 
 // Creates/updates a synonym set called `clothing-synonyms`
-client.SynonymSets("clothing-synonyms").Upsert(context.Background(), synonymSet)
+client.SynonymSet("clothing-synonyms").Upsert(context.Background(), synonymSet)
 ```
 
   </template>
@@ -256,7 +258,7 @@ synonym_set = {
 }
 
 # Creates/updates a synonym set called `tech-synonyms`
-client.synonym_sets["tech-synonyms"].upsert(synonym_set)
+client.synonym_sets.upsert("tech-synonyms", synonym_set)
 ```
 
   </template>
@@ -272,25 +274,27 @@ SynonymSetCreateSchema synonymSet = new SynonymSetCreateSchema();
 synonymSet.addItemsItem(synonymItem);
 
 // Creates/updates a synonym set called `tech-synonyms`
-client.synonymSets("tech-synonyms").upsert(synonymSet);
+client.synonymSet("tech-synonyms").upsert(synonymSet);
 ```
 
   </template>
   <template v-slot:Go>
 
 ```go
-synonymItem := &api.SynonymItemSchema{
-  ID:       "smart-phone-synonyms",
+// Synonym sets need typesense-go v4 (module github.com/typesense/typesense-go/v4).
+// v3.2.0 has no synonym set API.
+synonymItem := api.SynonymItemSchema{
+  Id:       "smart-phone-synonyms",
   Root:     pointer.String("smart phone"),
   Synonyms: []string{"iphone", "android"},
 }
 
 synonymSet := &api.SynonymSetCreateSchema{
-  Items: []*api.SynonymItemSchema{synonymItem},
+  Items: []api.SynonymItemSchema{synonymItem},
 }
 
 // Creates/updates a synonym set called `tech-synonyms`
-_, _ = client.SynonymSets("tech-synonyms").Upsert(context.Background(), synonymSet)
+_, _ = client.SynonymSet("tech-synonyms").Upsert(context.Background(), synonymSet)
 ```
 
   </template>
@@ -346,7 +350,7 @@ curl "http://localhost:8108/synonym_sets/tech-synonyms" -X PUT \
 | items.id               | yes      | Unique identifier for the synonym item.                                                                                                                                           |
 | items.synonyms         | yes      | Array of words that should be considered as synonyms.                                                                                                                             |
 | items.root             | no       | For 1-way synonyms, indicates the root word that words in the synonyms parameter map to.                                                                                          |
-| items.locale           | no       | Locale for the synonym. If specified, the synonym will only be applied when searching a field that has a matching locale. If not specified, the synonym will be applied globally. |
+| items.locale           | no       | Locale for the synonym. If specified, the synonym will only be applied when the field with the highest weight in `query_by` has the same locale. If not specified, the synonym will only be applied when that field has no locale. |
 | items.symbols_to_index | no       | By default, special characters are dropped from synonyms. Use this attribute to specify which special characters should be indexed as is.                                         |
 
 After creating a synonym set, be sure to link it to a collection. Read more in the [documentation on linking synonym sets with collections](https://typesense.org/docs/30.0/api/synonyms.html#linking-synonym-sets-with-collections).
@@ -388,14 +392,14 @@ client.synonym_sets["clothing-synonyms"].retrieve()
   <template v-slot:Java>
 
 ```java
-SynonymSet synonymSet = client.synonymSets("clothing-synonyms").retrieve();
+SynonymSetCreateSchema synonymSet = client.synonymSet("clothing-synonyms").retrieve();
 ```
 
   </template>
   <template v-slot:Go>
 
 ```go
-client.SynonymSets("clothing-synonyms").Retrieve(context.Background())
+client.SynonymSet("clothing-synonyms").Retrieve(context.Background())
 ```
 
   </template>
@@ -470,7 +474,7 @@ client.synonym_sets.retrieve()
   <template v-slot:Java>
 
 ```java
-List<SynonymSetSchema> synonymSets = client.synonymSets().retrieve();
+SynonymSetSchema[] synonymSets = client.synonymSets().retrieve();
 ```
 
   </template>
@@ -554,14 +558,14 @@ client.synonym_sets["clothing-synonyms"].delete()
   <template v-slot:Java>
 
 ```java
-SynonymSetDeleteSchema result = client.synonymSets("clothing-synonyms").delete();
+SynonymSetDeleteSchema result = client.synonymSet("clothing-synonyms").delete();
 ```
 
   </template>
   <template v-slot:Go>
 
 ```go
-client.SynonymSets("clothing-synonyms").Delete(context.Background())
+client.SynonymSet("clothing-synonyms").Delete(context.Background())
 ```
 
   </template>
@@ -698,12 +702,8 @@ client.synonym_sets['tech-synonyms'].items['smart-phone-synonyms'].upsert(synony
   <template v-slot:Java>
 
 ```java
-SynonymItemSchema synonymSetItem = new SynonymItemSchema();
-synonymSetItem.setId("smart-phone-synonyms");
-synonymSetItem.addSynonymsItem("iphone").addSynonymsItem("android");
-synonymSetItem.setRoot("smart phone");
-
-client.synonymSets("tech-synonyms").items("smart-phone-synonyms").upsert(synonymSetItem);
+// typesense-java v2.1.0 has no synonym set item methods: add the item to the set and upsert the whole set.
+client.synonymSet("tech-synonyms").upsert(synonymSet);
 ```
 
   </template>
@@ -711,14 +711,13 @@ client.synonymSets("tech-synonyms").items("smart-phone-synonyms").upsert(synonym
   <template v-slot:Go>
 
 ```go
-synonymItem := &api.SynonymItemSchema{
-  ID:       "smart-phone-synonyms",
+synonymItem := &api.SynonymItemUpsertSchema{
   Root:     pointer.String("smart phone"),
   Synonyms: []string{"iphone", "android"},
 }
 
 // Creates/updates a synonym set called `tech-synonyms`
-client.SynonymSets("tech-synonyms").Items("smart-phone-synonyms").Upsert(context.Background(), synonymItem)
+client.SynonymSet("tech-synonyms").Item("smart-phone-synonyms").Upsert(context.Background(), synonymItem)
 
 ```
 
@@ -779,14 +778,15 @@ client.synonym_sets['tech-synonyms'].items['smart-phone-synonyms'].retrieve()
   <template v-slot:Java>
 
 ```java
-SynonymItemSchema synonymItem = client.synonymSets("tech-synonyms").items("smart-phone-synonyms").retrieve();
+// typesense-java v2.1.0 has no synonym set item methods: retrieve the whole set and read its items.
+SynonymSetCreateSchema synonymSet = client.synonymSet("tech-synonyms").retrieve();
 ```
 
   </template>
   <template v-slot:Go>
 
 ```go
-synonymItem, err := client.SynonymSets("tech-synonyms").Items("smart-phone-synonyms").Retrieve(context.Background())
+synonymItem, err := client.SynonymSet("tech-synonyms").Item("smart-phone-synonyms").Retrieve(context.Background())
 ```
 
   </template>
@@ -827,28 +827,29 @@ $client->synonymSets['tech-synonyms']->items->retrieve();
   <template v-slot:Python>
 
 ```py
-client.synonym_sets['tech-synonyms'].items().retrieve()
+client.synonym_sets['tech-synonyms'].items.retrieve()
 ```
 
   </template>
   <template v-slot:Ruby>
 
 ```rb
-client.synonym_sets['tech-synonyms'].items().retrieve()
+client.synonym_sets['tech-synonyms'].items.retrieve()
 ```
 
   </template>
   <template v-slot:Java>
 
 ```java
-SynonymItemSchema synonymItem = client.synonymSets("tech-synonyms").items().retrieve();
+// typesense-java v2.1.0 has no synonym set item methods: retrieve the whole set and read its items.
+SynonymSetCreateSchema synonymSet = client.synonymSet("tech-synonyms").retrieve();
 ```
 
   </template>
   <template v-slot:Go>
 
 ```go
-synonymItem, err := client.SynonymSets("tech-synonyms").Items().Retrieve(context.Background())
+synonymItem, err := client.SynonymSet("tech-synonyms").Items().Retrieve(context.Background())
 ```
 
   </template>
@@ -901,14 +902,14 @@ client.synonym_sets['tech-synonyms'].items['smart-phone-synonyms'].delete()
   <template v-slot:Java>
 
 ```java
-client.synonymSets("tech-synonyms").items("smart-phone-synonyms").delete();
+// typesense-java v2.1.0 has no synonym set item methods: upsert the set without the item instead.
 ```
 
   </template>
   <template v-slot:Go>
 
 ```go
-client.SynonymSets("tech-synonyms").Items("smart-phone-synonyms").Delete(context.Background())
+client.SynonymSet("tech-synonyms").Item("smart-phone-synonyms").Delete(context.Background())
 ```
 
   </template>

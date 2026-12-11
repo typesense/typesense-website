@@ -2,7 +2,7 @@
 description: "Enable language-aware stemming so a search for one form of a word also matches its grammatical variations (run/running/ran, company/companies)."
 sidebarDepth: 1
 sitemap:
-  priority: 0.7
+  priority: 0.3
 ---
 
 # Stemming
@@ -78,18 +78,13 @@ curl "http://localhost:8108/stemming/dictionaries/import?id=irregular-plurals" \
 
 #### Sample Response
 
-<Tabs :tabs="['JSON']">
-  <template v-slot:JSON>
+<Tabs :tabs="['JSONLines']">
+  <template v-slot:JSONLines>
 
-```json
-{
-  "id": "irregular-plurals",
-  "words": [
-    {"root": "person", "word": "people"},
-    {"root": "child", "word": "children"},
-    {"root": "goose", "word": "geese"}
-  ]
-}
+```json lines
+{"word": "people", "root": "person"}
+{"word": "children", "root": "child"}
+{"word": "geese", "root": "goose"}
 ```
 
   </template>
@@ -116,12 +111,16 @@ curl "http://localhost:8108/collections" -X POST \
   </template>
 </Tabs>
 
+You want to create the dictionary before you index documents. Typesense applies a dictionary at two points: to a document's words when it indexes the document, and to search terms on every search. So a search for a word in the dictionary can miss documents indexed before the dictionary existed, or before that word was added to it.
+
+To apply a new or changed dictionary to documents already indexed, [drop the field and add it back](./collections.md#modifying-an-existing-field) with the same `stem_dictionary`.
+
 :::tip Understanding Stemming Options
 When configuring a field for stemming:
 
 1. Using `"stem": true` alone applies the default Porter stemmer algorithm
 1. Using `"stem_dictionary": "dictionary_name"` automatically enables stemming functionality (`"stem": true` is implied)
-1. When explicitly configuring both options on the same field, dictionary stemming takes precedence
+1. When you set both options on the same field, Typesense will only use the dictionary. Words that aren't in the dictionary won't be stemmed, so you want to add them to the dictionary if you need them stemmed.
 
 When you specify only `stem_dictionary` in your configuration, you'll notice `"stem": true` appears automatically in your schema because the system enables basic stemming by default when dictionary stemming is configured.
 :::
@@ -136,6 +135,25 @@ When you specify only `stem_dictionary` in your configuration, you'll notice `"s
 ```bash
 curl -H "X-TYPESENSE-API-KEY: ${TYPESENSE_API_KEY}" \
 "http://localhost:8108/stemming/dictionaries/irregular-plurals"
+```
+
+  </template>
+</Tabs>
+
+#### Sample Response
+
+<Tabs :tabs="['JSON']">
+  <template v-slot:JSON>
+
+```json
+{
+  "id": "irregular-plurals",
+  "words": [
+    {"root": "child", "word": "children"},
+    {"root": "goose", "word": "geese"},
+    {"root": "person", "word": "people"}
+  ]
+}
 ```
 
   </template>
@@ -167,6 +185,37 @@ curl -H "X-TYPESENSE-API-KEY: ${TYPESENSE_API_KEY}" \
 
   </template>
 </Tabs>
+
+#### Delete a Dictionary
+
+<Tabs :tabs="['Shell']">
+  <template v-slot:Shell>
+
+```bash
+curl "http://localhost:8108/stemming/dictionaries/irregular-plurals" -X DELETE \
+-H "X-TYPESENSE-API-KEY: ${TYPESENSE_API_KEY}"
+```
+
+  </template>
+</Tabs>
+
+#### Sample Response
+
+<Tabs :tabs="['JSON']">
+  <template v-slot:JSON>
+
+```json
+{
+  "id": "irregular-plurals"
+}
+```
+
+  </template>
+</Tabs>
+
+:::warning NOTE
+When you delete a dictionary, Typesense won't check whether a collection field uses it. If a field does, searches will stop stemming words with that dictionary, but documents indexed before the delete will keep their stemmed words. So a search for "people" can miss documents that were indexed with "person". Before you delete a dictionary, you want to [drop the fields that use it and add them back](./collections.md#modifying-an-existing-field) without `stem_dictionary`.
+:::
 
 ## Best Practices
 

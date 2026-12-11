@@ -362,6 +362,10 @@ Here's an example:
       "id": "nuj9s7k6vplrg15yp",
       "name": null,
       "external_reference": null,
+      "tags": {
+        "client": "acme",
+        "env": "prod"
+      },
       "memory": "0.5_gb",
       "vcpu": "2_vcpus_1_hr_burst_per_day",
       "gpu": "no",
