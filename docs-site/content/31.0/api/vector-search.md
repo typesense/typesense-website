@@ -2853,6 +2853,44 @@ For this example, when you index a document:
 ```
 The text used to generate embeddings for the `embedding` field will be `passage: ABCD` instead of `ABCD`. And when you query, if your query is `EFGH`, it will be embedded as `query: EFGH` instead of `EFGH`.
 
+### Providing pre-generated document embeddings for auto-embedding fields
+
+If a new document already contains a value for an auto-embedding field, Typesense skips embedding generation for that document and indexes the vector you provided as-is.
+
+So you can generate document embeddings in your own indexing pipeline and include them in the documents you send.
+Typesense still generates the query embedding at search time, using the model configured on the field.
+Semantic search and hybrid search on the field work as described below, with no changes to your search parameters.
+
+This is useful when you bulk-import a large number of documents, since generating embeddings inside Typesense needs a model inference per document before Typesense can index it.
+
+This also helps when your cluster serves a lot of concurrent semantic or hybrid searches while you import documents.
+With built-in models, document embedding and query embedding share the same model instance on each node (and the same GPU, when you use one).
+So heavy embedding during imports can slow down query embedding at search time.
+
+Here's how you can import documents that already carry their embedding vector into the `products` collection [defined above](#creating-an-auto-embedding-field):
+
+```bash
+curl "http://localhost:8108/collections/products/documents/import?action=create" \
+      -H "X-TYPESENSE-API-KEY: ${TYPESENSE_API_KEY}" \
+      -X POST \
+      -d '{"product_name": "Cell phone", "categories": ["electronics"], "embedding": [0.241, 0.909, ...]}
+{"product_name": "Laptop", "categories": ["electronics"], "embedding": [0.394, 0.481, ...]}'
+```
+
+:::warning Use the same model and prefixes
+Typesense embeds the query with the model configured in `model_config` at search time.
+So the document embeddings you provide need to come from that same model, otherwise vector distances will be meaningless.
+
+If the model uses an [indexing prefix](#indexing-prefix-and-query-prefix), you also need to add that prefix to the document text yourself before embedding.
+For example, the `ts/e5-*` models embed documents as `passage: <text>` and queries as `query: <text>`.
+Typesense only adds these prefixes when it generates the embedding itself.
+:::
+
+:::tip Updates
+When you change an `embed.from` field of an existing document, Typesense will regenerate the embedding and discard any vector in the same request.
+To keep your own vector, send the vector in a separate update that doesn't touch the `embed.from` fields.
+:::
+
 ## Nearest-neighbor vector search
 
 Once you've indexed your embeddings in a vector field, you can now search for documents that are "closest" to a given query vector.
