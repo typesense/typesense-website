@@ -216,6 +216,7 @@ module.exports = {
         ['/cloud-management-api/v1/cluster-metrics', 'Metrics'],
         ['/cloud-management-api/v1/cluster-logs', 'Logs'],
         ['/cloud-management-api/v1/webhooks', 'Webhooks'],
+        ['/cloud-management-api/v1/cluster-alerts-email', 'Cluster Alerts Email'],
       ],
     },
     {

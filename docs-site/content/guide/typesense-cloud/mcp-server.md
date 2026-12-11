@@ -228,6 +228,7 @@ You can also enable or disable individual permissions. Cluster permissions are t
 - `backups:read`: list a cluster's backups and read its backup settings and their estimated cost
 - `backups:manage`: turn backups on or off, change their schedule and regions (billed) and delete backups
 - `backups:restore`: restore a backup to a new cluster (billed), or onto the backed-up cluster, replacing all of its data
+- `cluster_alerts_email:manage`: read and change the email address that receives cluster alerts
 - `billing:read`: read invoices, the billing summary (prepaid credit balance, spend by month, the upcoming invoice and the billing cycle), invoiced usage, what each cluster cost per month, the saved cards and the billing email addresses
 - `billing:manage`: switch the account between weekly and monthly billing
 - `billing_emails:manage`: change the email addresses that receive receipts (with the invoice PDF) and billing notices
@@ -275,6 +276,7 @@ These are the tools available for your agent to use once it is connected. Agents
   - Billing: invoices, the billing summary, invoiced usage, costs by cluster, saved cards and billing email addresses.
   - Webhooks: webhook endpoints and their recent deliveries, with the body that was sent and each attempt's response.
   - Events: the account's cluster events.
+  - Cluster alerts: the email address that receives cluster alerts.
   - Connected apps: this agent's own connection, with the tool calls it made in the last 7 days. With `admin`, every app connected for the person who connected this agent.
   - Prices: node-hour and bandwidth prices for every region and configuration, which need no permission.
   - Options: the regions, memory and vCPU options a cluster can be created with and which memory sizes fit an existing cluster's data.
@@ -285,6 +287,7 @@ These are the tools available for your agent to use once it is connected. Agents
   - Access: replaces a cluster's IP allowlist and issues, creates and revokes cluster API keys.
   - Search analytics: schedules analytics rule notifications, sets up and runs synonym suggestions and accepts or dismisses them.
   - Backups: turns backups on or off and deletes or restores them.
+  - Cluster alerts: changes the email address that receives cluster alerts.
   - Billing: switches the account between weekly and monthly billing, sets the default and backup card, removes saved cards and changes the billing email addresses.
 - `documents`: indexes, updates, fetches, deletes, imports and exports documents.
 - `read_cluster_data` and `change_cluster_data`: everything else in the <RouterLink :to="`/${$site.themeConfig.typesenseLatestVersion}/api/`">Typesense Server API</RouterLink> by path: collections, aliases, synonyms, curation, presets, stopwords, stemming dictionaries, analytics, conversation models and natural language search models. This also covers the cluster's own `/health` and `/metrics.json`.
