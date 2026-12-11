@@ -56,10 +56,8 @@ If you are running Typesense on `localhost` and you're using Docker to run the s
 On `start_urls` and `sitemap_urls`, you will need to target the `host.docker.internal` URL, to ensure that will find the right site in your host machine, instead
 of trying to find it inside the container.
 
-Ideally, you will need to run your site at port `:80`, because the scraper can present a not expected behavior if has hosted in another port.
-However, there is an option to scrape your site at port other than `:80` by specifying `"allowed_domains": ["localhost"]` in yours scraper configuration. 
-Then it is possible to write `"start_urls": ["http://localhost:<your-port>"]`.
-More detailed example of the configuration can be found [here](https://github.com/meilisearch/docs-scraper/issues/103#issuecomment-810736674)
+If your site runs on a port other than `80`, you want to set `allowed_domains` to the host name without the port, for example `"allowed_domains": ["host.docker.internal"]` with `"start_urls": ["http://host.docker.internal:3000/"]`.
+Otherwise the scraper will only index the start URLs and skip every page it finds by following links.
 :::
 
 :::tip
