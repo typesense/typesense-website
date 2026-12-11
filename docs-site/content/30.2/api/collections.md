@@ -452,7 +452,7 @@ string, then the next document that contains the field named `title` will be exp
 | facet         | no       | Enables faceting on the field. Default: `false`.                                                                                           |
 | optional      | no       | When set to `true`, the field can have empty, null or missing values. Default: `false`.                                                    |
 | index         | no       | When set to `false`, the field will not be indexed in **any** in-memory index (e.g. search/sort/filter/facet).  Default: `true`.           |
-| store         | no       | When set to `false`, the field value will not be stored on disk, so the value may not survive a restart (see the warning below this table). Default: `true`. |
+| store         | no       | When set to `false`, the field value will not be stored on disk, so the value will be lost when Typesense rebuilds its index from disk, for example after a restart ([see the note below](#store-false-values)). Default: `true`. |
 | sort          | no       | When set to `true`, the field will be sortable.  Default: `true` for numbers, `false` otherwise.                                           |
 | infix         | no       | When set to `true`, the field value can be infix-searched.  Incurs significant memory overhead. Default: `false`.                          |
 | locale        | no       | For configuring language specific tokenization, e.g. `jp` for Japanese. Default: `en` which also broadly supports most European languages. |
@@ -463,13 +463,15 @@ string, then the next document that contains the field named `title` will be exp
 | stem          | no       | Values are stemmed before indexing in-memory. Default: `false`.                                                                            |
 | truncate_len  | no       | Maximum number of characters to index per token for string fields. Default: `100`.                                                         |
 
+<span id="store-false-values"></span>
+
 :::warning store: false values are not on disk
 Typesense only holds a `store: false` value in memory.
 When Typesense rebuilds its index from disk (on a restart, a snapshot restore, a node replacement or an upgrade), the value will be gone.
 Vector search on a `store: false` vector field will then return nothing until you re-index those documents.
 
-You want to set `"optional": true` on every `store: false` field.
-If the field is required, the document can fail to load after a restart and stop appearing in search results, even though it is still on disk.
+If a required `store: false` field holds a string or a number, the document will fail to load after a restart and will stop appearing in search results.
+So you want to set `"optional": true` on every `store: false` field.
 :::
 
 ### Field types

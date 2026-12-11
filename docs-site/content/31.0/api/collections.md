@@ -453,7 +453,7 @@ string, then the next document that contains the field named `title` will be exp
 | optional      | no       | When set to `true`, the field can have empty, null or missing values. Default: `false`.                                                    |
 | track_missing_values | no | When set to `true`, Typesense will keep track of the documents where this field is missing or `null`, so you can [filter on them](./search.md#filter_by) with `field: _missing`. You can only set this on optional fields that are indexed. Default: `false`. |
 | index         | no       | When set to `false`, the field will not be indexed in **any** in-memory index (e.g. search/sort/filter/facet).  Default: `true`.           |
-| store         | no       | When set to `false`, the field value will not be stored on disk, so the value may not survive a restart (see the warning below this table). Default: `true`. |
+| store         | no       | When set to `false`, the field value will not be stored on disk, so the value will be lost when Typesense rebuilds its index from disk, for example after a restart ([see the note below](#store-false-values)). Default: `true`. |
 | sort          | no       | When set to `true`, the field will be sortable.  Default: `true` for numbers, `false` otherwise.                                           |
 | infix         | no       | When set to `true`, the field value can be infix-searched.  Incurs significant memory overhead. Default: `false`.                          |
 | locale        | no       | For configuring language specific tokenization, e.g. `jp` for Japanese. Default: `en` which also broadly supports most European languages. |
@@ -463,6 +463,8 @@ string, then the next document that contains the field named `title` will be exp
 | range_index   | no       | Enables an index optimized for range filtering on numerical fields (e.g. `rating:>3.5`). Default: `false`.                                 |
 | stem          | no       | Values are stemmed before indexing in-memory. Default: `false`.                                                                            |
 | truncate_len  | no       | Maximum number of characters to index per token for string fields. Default: `100`.                                                         |
+
+<span id="store-false-values"></span>
 
 :::warning store: false values are not on disk
 Typesense only holds a `store: false` value in memory.
