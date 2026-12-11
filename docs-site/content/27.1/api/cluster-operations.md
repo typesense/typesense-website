@@ -514,9 +514,6 @@ If you set the `--memory-used-max-percentage` server parameter below `100`, Type
 For example, with `--memory-used-max-percentage=90` on an 8GB system:
 - Percentage-based threshold: (100-90)% × 8GB = 800MB free memory required
 - Final threshold: min(500MB, 800MB) = 500MB
-- Typesense will reject writes once free memory drops below 500MB
-
-With the default value of `100`, Typesense doesn't reject writes based on free memory.
 
 #### Definition
 `GET ${TYPESENSE_HOST}/health`
