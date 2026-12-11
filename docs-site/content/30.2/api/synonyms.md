@@ -652,7 +652,7 @@ synonymSetItem = {
 }
 
 // Creates/updates a synonym set called `tech-synonyms`
-client.synonymSets('tech-synonyms').items().upsert('smart-phone-synonyms', synonymSetItem)
+client.synonymSets('tech-synonyms').items('smart-phone-synonyms').upsert(synonymSetItem)
 
 ```
 
@@ -680,7 +680,7 @@ synonymSetItem = {
 }
 
 # Creates/updates a synonym set called `tech-synonyms`
-client.synonym_sets['tech-synonyms'].upsert_item('smart-phone-synonyms', synonymSetItem)
+client.synonym_sets['tech-synonyms'].items['smart-phone-synonyms'].upsert(synonymSetItem)
 ```
 
   </template>
@@ -688,8 +688,13 @@ client.synonym_sets['tech-synonyms'].upsert_item('smart-phone-synonyms', synonym
   <template v-slot:Ruby>
 
 ```rb
-# typesense-ruby v5.0.0 has no synonym set item methods: add the item to the set and upsert the whole set.
-client.synonym_sets.upsert('tech-synonyms', synonym_set)
+synonymSetItem = {
+  "root" => "smart phone",
+  "synonyms" => ["iphone", "android"],
+}
+
+# Creates/updates a synonym set called `tech-synonyms`
+client.synonym_sets['tech-synonyms'].items['smart-phone-synonyms'].upsert(synonymSetItem)
 ```
 
   </template>
@@ -759,15 +764,14 @@ $client->synonymSets['tech-synonyms']->items['smart-phone-synonyms']->retrieve()
   <template v-slot:Python>
 
 ```py
-client.synonym_sets['tech-synonyms'].get_item('smart-phone-synonyms')
+client.synonym_sets['tech-synonyms'].items['smart-phone-synonyms'].retrieve()
 ```
 
   </template>
   <template v-slot:Ruby>
 
 ```rb
-# typesense-ruby v5.0.0 has no synonym set item methods: retrieve the whole set and read its items.
-client.synonym_sets['tech-synonyms'].retrieve()
+client.synonym_sets['tech-synonyms'].items['smart-phone-synonyms'].retrieve()
 ```
 
   </template>
@@ -823,15 +827,14 @@ $client->synonymSets['tech-synonyms']->items->retrieve();
   <template v-slot:Python>
 
 ```py
-client.synonym_sets['tech-synonyms'].list_items()
+client.synonym_sets['tech-synonyms'].items.retrieve()
 ```
 
   </template>
   <template v-slot:Ruby>
 
 ```rb
-# typesense-ruby v5.0.0 has no synonym set item methods: retrieve the whole set and read its items.
-client.synonym_sets['tech-synonyms'].retrieve()
+client.synonym_sets['tech-synonyms'].items.retrieve()
 ```
 
   </template>
@@ -885,14 +888,14 @@ $client->synonymSets['tech-synonyms']->items['smart-phone-synonyms']->delete();
   <template v-slot:Python>
 
 ```py
-client.synonym_sets['tech-synonyms'].delete_item('smart-phone-synonyms')
+client.synonym_sets['tech-synonyms'].items['smart-phone-synonyms'].delete()
 ```
 
   </template>
   <template v-slot:Ruby>
 
 ```rb
-# typesense-ruby v5.0.0 has no synonym set item methods: upsert the set without the item instead.
+client.synonym_sets['tech-synonyms'].items['smart-phone-synonyms'].delete()
 ```
 
   </template>
