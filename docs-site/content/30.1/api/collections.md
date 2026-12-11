@@ -1355,8 +1355,8 @@ curl "http://localhost:8108/collections/companies" \
 
 :::danger Adding Embedding Fields
 If you use this alter operation to add an [auto-embedding field](./vector-search.html#option-b-auto-embedding-generation-within-typesense), Typesense will generate embeddings for all existing documents in the collection before the alter completes.
-Typesense will also block writes to the collection until then.
-With a built-in model, this is CPU intensive and can take a long time on a large collection.
+Typesense will block writes to the collection until then.
+With a built-in model, generating them is CPU intensive and can take a long time on a large collection.
 With a remote model like OpenAI, Typesense will call that API to embed every document.
 
 For production clusters, you want to create a new collection with the embedding field in its schema and index your documents into it.
