@@ -1323,6 +1323,17 @@ curl "http://localhost:8108/collections/companies" \
        }'
 ```
 
+:::danger Adding Embedding Fields
+If you use this alter operation to add an [auto-embedding field](./vector-search.html#option-b-auto-embedding-generation-within-typesense), Typesense will generate embeddings for all existing documents in the collection before the alter completes.
+Typesense will also block writes to the collection until then.
+With a built-in model, this is CPU intensive and can take a long time on a large collection.
+With a remote model like OpenAI, Typesense will call that API to embed every document.
+
+For production clusters, you want to create a new collection with the embedding field in its schema and index your documents into it.
+You can then switch your application over to the new collection with an [alias](#using-an-alias).
+You can also use [GPU Acceleration](./vector-search.html#using-a-gpu-optional) to speed up built-in models.
+:::
+
 ### Get Schema Change Status
 
 You can check the status of in-progress schema change operations by using the schema changes endpoint.
