@@ -394,8 +394,8 @@ float field and we cannot differentiate between a lat/long definition and an act
 If you have a case where you do want to index all fields in the document, except for a few fields, you can use the `{"index": false, "optional": true}` settings to exclude fields.
 
 :::warning
-Typesense still validates a field with `"index": false` against its declared type, unless the field is also `"optional": true`.
-For nested `object` and `object[]` fields, this is new in v30.0. Earlier versions skipped validation for them.
+Typesense validates a field with `"index": false` against its declared type, unless you also set `"optional": true`.
+For nested `object` and `object[]` fields, v30.0 added this validation.
 :::
 
 For eg, if you want to index all fields, except for fields that start with `description_`, you can use a schema like this:
