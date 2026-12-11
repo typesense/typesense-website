@@ -57,7 +57,7 @@ On `start_urls` and `sitemap_urls`, you will need to target the `host.docker.int
 of trying to find it inside the container.
 
 If your site runs on a port other than `80`, you want to set `allowed_domains` to the host name without the port, for example `"allowed_domains": ["host.docker.internal"]` with `"start_urls": ["http://host.docker.internal:3000/"]`.
-Otherwise the scraper will only index the start URLs and skip every page it finds by following links.
+Otherwise the scraper will only index the start URLs.
 :::
 
 :::tip
