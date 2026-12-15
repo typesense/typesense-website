@@ -25,7 +25,7 @@ cd my-search-app
 npm run dev
 ```
 
-You'll need Node.js 22 or newer, and Docker running on your machine, since that's where the CLI starts the Typesense server. Prefer a different framework, or already have a Typesense server or a [Typesense Cloud](https://cloud.typesense.org/) cluster you'd like to use? Drop the final `--yes`, and the CLI will walk you through the options.
+You'll need Node.js 22 or newer, and Docker running on your machine, since that's where the CLI starts the Typesense server. Prefer a different framework, or already have a Typesense server or a [Typesense Cloud](https://cloud.typesense.org/) cluster you'd like to use? Drop `--template nextjs --yes` from the command, and the CLI will walk you through the options.
 :::
 
 ### With a package manager
