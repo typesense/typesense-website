@@ -45,6 +45,7 @@ This release contains new features, enhancements, performance improvements, bug 
 - Improved performance of `filter_by` with long value lists, many matching values or one highly selective side of `&&`.
 - Improved performance of negated JOIN filters and `geopolygon` filters on large collections.
 - Improved search performance on collections with large curation sets.
+- Improved import performance on collections with many fields.
 - Improved memory use of searches that fetch deep pages of results.
 - Improved memory use on Linux when a vector index grows.
 - Improved latency of calls to remote embedding models and LLMs.
