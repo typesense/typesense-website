@@ -607,9 +607,9 @@ The response has the fields above, plus these:
     "window_started_at": "2026-10-06T04:00:00Z"
   },
   "memory_fit": {
-    "2_gb": {"fits_current_data": false, "fits_peak_last_7_days": false, "spare_gb": -0.8},
-    "4_gb": {"fits_current_data": true, "fits_peak_last_7_days": true, "spare_gb": 1.2},
-    "8_gb": {"fits_current_data": true, "fits_peak_last_7_days": true, "spare_gb": 5.2}
+    "2_gb": {"fits_current_data": false, "fits_peak_last_7_days": false, "room_to_load_data": false, "spare_gb": -0.8},
+    "4_gb": {"fits_current_data": true, "fits_peak_last_7_days": true, "room_to_load_data": true, "spare_gb": 1.2},
+    "8_gb": {"fits_current_data": true, "fits_peak_last_7_days": true, "room_to_load_data": true, "spare_gb": 5.2}
   },
   "disk_fit": {
     "2_gb": {"disk_gb": 10, "fits_peak_last_7_days": false},
@@ -629,7 +629,8 @@ The response has the fields above, plus these:
 - `memory_fit` has an entry for every memory option:
   - `fits_current_data` is `true` when the option is larger than `latest_memory_used_gb` (or `peak_memory_used_gb` when that's `null`). A configuration change to a memory option that doesn't fit is rejected when the change starts.
   - `fits_peak_last_7_days` is `true` when the option is larger than `peak_memory_used_gb`.
-  - `spare_gb` is what would be left over at `latest_memory_used_gb`, rounded down to 0.1. It's negative when the data doesn't fit.
+  - `room_to_load_data` is `true` when `fits_current_data` is `true` and the data takes up at most 85% of the RAM a node of that size can use, which is a little less than the size itself. A configuration change will start new nodes that load the data from scratch, and loading needs extra RAM. A `false` value doesn't block the change, but a new node may run out of RAM while loading and the change may not complete. For `0.5_gb` and `1_gb` it's the same as `fits_current_data`.
+  - `spare_gb` is what would be left over at `latest_memory_used_gb` against the option's full size, rounded down to 0.1. It's negative when the data doesn't fit.
 - `disk_fit` has an entry for each memory option available with the cluster's current configuration. It's `null` when the cluster uses high performance disk or when `peak_disk_used_gb` is `null`.
   - `disk_gb` is the disk each node gets with that memory option.
   - `fits_peak_last_7_days` is `true` when that disk can hold `peak_disk_used_gb` without triggering a low disk alert. A configuration change isn't refused because of it.
