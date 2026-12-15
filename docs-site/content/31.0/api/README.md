@@ -68,6 +68,7 @@ This release contains new features, enhancements, performance improvements, bug 
 - Fixed a few highlighting bugs with exact phrases and multibyte characters.
 - Fixed crashes when a synonym set, curation set or collection `metadata` is changed during searches.
 - Fixed a few bugs in curation rules with pinned hits, `filter_by` and stemmed fields.
+- Fixed curation rules not matching the query in semantic search on auto-embedding fields.
 - Fixed a few bugs in synonym and curation set updates, including `PUT` keeping old items that the new set leaves out.
 - Fixed a few crashes, hangs and missing fields with nested JOINs, JOIN filters and JOIN facets.
 - Fixed JOINs failing or document counts drifting after concurrent writes to related collections, or a restart during an import.
@@ -117,6 +118,7 @@ This release contains new features, enhancements, performance improvements, bug 
 - Typesense now applies default limits to request body size, query length, `limit_hits`, the number of searches in a `multi_search` request and a few other request parameters. Search queries longer than 512 words are now truncated, and a `multi_search` request over its limit returns `400`. [(Docs)](https://typesense.org/docs/31.0/api/server-configuration.html#search-limits)
 - A gzip-compressed write request now returns `422` when any one chunk of its body decompresses past 64 MiB. A request that hits this limit has to be sent uncompressed.
 - A negated prefix filter now returns `400` when its prefix matches more words than the `max_filter_by_candidates` search parameter allows. [(Docs)](https://typesense.org/docs/31.0/api/search.html#max_filter_by_candidates)
+- Popular queries rules with `filter_by` or `analytics_tag` in `meta_fields` now count a query separately for each `filter_by` and `analytics_tag` value, and store its `filter_by` value. Previously they were counted together. After upgrading, these queries will be counted in new documents in the destination collection, starting from zero. [(Docs)](https://typesense.org/docs/31.0/api/analytics-query-suggestions.html#search-analytics-with-meta-fields)
 - Some malformed `filter_by` and `vector_query` values that were previously accepted now return `400`.
 - API key restrictions are now enforced more strictly in a few cases. We recommend testing your scoped keys on staging before upgrading.
 
