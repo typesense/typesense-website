@@ -69,10 +69,11 @@ Typesense currently supports the following LLM platforms:
 - [Google](https://ai.google.dev/gemini-api/docs/text-generation)
 - [Cloudflare Workers AI](https://developers.cloudflare.com/workers-ai/models/#text-generation)
 - [vLLM](https://github.com/vllm-project/vllm) (useful when running local LLMs)
+- [Nodecode](https://nodecode.ai/cyber) (OpenAI-compatible)
 
 Here's how to use each of these platforms to create a Conversational Model. (Use the tabs in the code snippet below to navigate between each platform).
 
-<Tabs :tabs="['OpenAI', 'Azure', 'Google', 'Cloudflare', 'vLLM']">
+<Tabs :tabs="['OpenAI', 'Azure', 'Google', 'Cloudflare', 'vLLM', 'Nodecode']">
 
 <template v-slot:OpenAI>
 
@@ -170,13 +171,34 @@ curl 'http://localhost:8108/conversations/models' \
 ```
 
 </template>
+
+<template v-slot:Nodecode>
+
+```shell
+curl 'http://localhost:8108/conversations/models' \
+  -X POST \
+  -H 'Content-Type: application/json' \
+  -H "X-TYPESENSE-API-KEY: ${TYPESENSE_API_KEY}" \
+  -d '{
+        "id": "conv-model-1",
+        "model_name": "openai/nodecode-cyber-v1",
+        "history_collection": "conversation_store",
+        "api_key": "NODECODE_API_KEY",
+        "openai_url": "https://api.nodecode.ai",
+        "openai_path": "/v1/chat/completions",
+        "system_prompt": "You are an assistant for question-answering. You can only make conversations based on the provided context. If a response cannot be formed strictly using the provided context, politely say you do not have knowledge about that topic.",
+        "max_bytes": 16384
+      }'
+```
+
+</template>
 </Tabs>
 
 #### Parameters
 
 | Parameter          | Description                                                                                                                                               |
 |--------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------|
-| model_name         | Name of the LLM model offered by OpenAI, Azure OpenAI, Cloudflare or vLLM                                                                                 |
+| model_name         | Name of the LLM model offered by OpenAI, Azure OpenAI, Google, Cloudflare, vLLM or Nodecode                                                                                 |
 | api_key            | The LLM service's API Key                                                                                                                                 |
 | history_collection | Typesense collection that stores the historical conversations                                                                                             |
 | account_id         | LLM service's account ID (only applicable for Cloudflare)                                                                                                 |
@@ -185,7 +207,7 @@ curl 'http://localhost:8108/conversations/models' \
 | ttl                | Time interval in seconds after which the messages would be deleted. Default: `86400` (24 hours)                                                           |
 | max_bytes          | The maximum number of bytes to send to the LLM in every API call. Consult the LLM's documentation on the number of bytes supported in the context window. |
 | vllm_url           | URL of vLLM service                                                                                                                                       |
-| openai_url         | Base URL of OpenAI API endpoint (only applicable for OpenAI)                                                                                              |
+| openai_url         | Base URL of OpenAI API endpoint (only applicable for `openai/` models, including OpenAI-compatible providers such as Nodecode)                            |
 | openai_path        | URL path of OpenAI API endpoint (only applicable for OpenAI)                                                                                              |
 
 **Response:**
