@@ -116,10 +116,18 @@ cd typesense-node-prisma-search-app
 npm init -y
 
 # Install production dependencies
-npm install express @prisma/client @prisma/adapter-pg pg typesense dotenv cors node-cron
+npm install express @prisma/client@7 @prisma/adapter-pg@7 pg typesense dotenv cors node-cron
 
 # Install development dependencies
-npm install -D typescript @types/node @types/express @types/cors @types/node-cron @types/pg prisma ts-node-dev
+npm install -D typescript@5 @types/node @types/express @types/cors @types/node-cron @types/pg prisma@7 ts-node-dev
+```
+
+This guide uses Prisma ORM 7, so the three Prisma packages are pinned to major version 7. Without the pin, `npm` installs the Prisma 8 CLI, which does not support the `prisma generate` and `prisma db push` commands used in Step 5. TypeScript is pinned to 5 because `ts-node-dev` does not run with TypeScript 7.
+
+Add a `dev` script to your `package.json` so that you can start the server with `npm run dev` in Step 13:
+
+```bash
+npm pkg set scripts.dev="ts-node-dev --respawn --transpile-only src/server.ts"
 ```
 
 Initialize TypeScript and Prisma:
