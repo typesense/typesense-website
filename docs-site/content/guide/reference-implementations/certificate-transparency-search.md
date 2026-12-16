@@ -4,7 +4,7 @@ description: "Search the website names on every new HTTPS certificate, live, wit
 
 # Certificate Transparency Search
 
-Every HTTPS certificate is published in public Certificate Transparency (CT) logs, over a thousand a second. We built this demo to index each new website name in Typesense within seconds and keep the last hour searchable (over a million names at any moment), with most searches taking about 40-90 ms. You can search for a word or a whole domain like `typesense.net`, with typo tolerance, inside longer words and across look-alike characters, so `pizza` also finds `p1zza.shop`.
+Every HTTPS certificate is published in public Certificate Transparency (CT) logs, over a thousand a second. We built this demo to index each new website name in Typesense within seconds and keep the last hour searchable (over a million names at any moment). You can search for a word or a whole domain, with typo tolerance, inside longer words and across look-alike characters, so `pizza` also finds `p1zza.shop`.
 
 It's built in **TypeScript**, with a **Node.js** worker that reads the logs and imports names, a small read-only API built on [typesense-js](https://github.com/typesense/typesense-js), and a plain HTML page. By default the worker reads only the names feed some logs publish, which covers an estimated 80-85% of new certificates. If you need every one, you can set `CT_LOGS=all`.
 
