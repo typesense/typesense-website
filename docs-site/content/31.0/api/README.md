@@ -38,6 +38,8 @@ This release contains new features, enhancements, performance improvements, bug 
 - New `max-query-len` server-side parameter that truncates search queries to a configurable number of characters. [(Docs)](https://typesense.org/docs/31.0/api/server-configuration.html#search-limits)
 - New `write-priority-max-percentage` server-side parameter that sets the maximum share of time searches may wait behind pending document writes. [(Docs)](https://typesense.org/docs/31.0/api/server-configuration.html#resource-usage)
 - New `max-limit-hits` and `max-multi-searches` server-side parameters that set the server's caps on `limit_hits` and on the number of searches in a `multi_search` request. [(Docs)](https://typesense.org/docs/31.0/api/server-configuration.html#search-limits)
+- New `http-idle-timeout-ms` server-side parameter that sets how long an HTTP connection can stay idle before Typesense closes it. [(Docs)](https://typesense.org/docs/31.0/api/server-configuration.html#networking)
+- New `shutdown-delay-seconds` server-side parameter that sets how long Typesense waits after a `SIGHUP` signal before it shuts down. [(Docs)](https://typesense.org/docs/31.0/api/server-configuration.html#networking)
 - New log lines for API key creation and deletion, and the API key prefix in the access log. [(Docs)](https://typesense.org/docs/31.0/api/server-configuration.html#logging)
 - New log lines with the build commit and with the first document that fails to index on startup.
 - Improved responsiveness of `/metrics.json` and `/stats.json` under heavy search load.
@@ -49,6 +51,7 @@ This release contains new features, enhancements, performance improvements, bug 
 - Improved memory use of searches that fetch deep pages of results.
 - Improved memory use on Linux when a vector index grows.
 - Improved latency of calls to remote embedding models and LLMs.
+- Support for X25519 and post-quantum X25519MLKEM768 key exchange over HTTPS, so most clients connect in one round trip instead of two.
 - Support for the `ts/siglip-base-patch16-224` SigLIP model in image search. [(Docs)](https://typesense.org/docs/31.0/api/image-search.html#create-a-collection)
 
 ### Bug Fixes
