@@ -21,6 +21,20 @@ What sets Typesense apart:
 - **Cost-effective** - Self-host for free, unlike expensive alternatives like Algolia.
 - **Open source** - Full control over your search infrastructure, or use [Typesense Cloud](https://cloud.typesense.org) for hassle-free hosting.
 
+:::tip
+**Want to scaffold this app in one command?** [`create-typesense-app`](https://www.npmjs.com/package/create-typesense-app) is our project scaffolder. Think `create-next-app`, but with a search engine and sample data already wired in. It starts Typesense in Docker, indexes about 10,000 books and generates a Qwik app with a search UI that's connected to it, so you end up with a working book search like the one in this guide, and the code is yours to change from there. To create the app and start the development server:
+
+```bash
+npx --yes create-typesense-app@latest my-search-app --template qwik --yes
+cd my-search-app
+npm run dev
+```
+
+You'll need Node.js 22 or newer, and Docker running on your machine, since that's where the CLI starts the Typesense server. Already have a Typesense server or a [Typesense Cloud](https://cloud.typesense.org/) cluster you'd like to use? Drop the final `--yes`, and the CLI will walk you through the options.
+
+If you'd rather see how each piece fits together, read on and we'll build it step by step.
+:::
+
 ## Prerequisites
 
 This guide will use [Qwik](https://qwik.dev/), a resumable framework for building instant-loading web applications.
