@@ -98,7 +98,7 @@ Create the project and add dependencies:
 mkdir typesense-deno-hono-search-app
 cd typesense-deno-hono-search-app
 
-deno add jsr:@hono/hono npm:postgres npm:typesense
+deno add jsr:@hono/hono@^4.13.4 npm:postgres@^3.4.9 npm:typesense@^3.0.6
 ```
 
 What each dependency does:
@@ -107,14 +107,18 @@ What each dependency does:
 - **postgres** - PostgreSQL client for JavaScript, used here with hand-written SQL
 - **typesense** - Official Typesense client
 
-Deno has no bundler or build step, so there is no `tsconfig.json` to generate. Instead, define the tasks you'll use in `deno.json`:
+Deno has no bundler or build step, so there is no `tsconfig.json` to generate. Instead, replace the contents of `deno.json` with the tasks, imports and settings you'll use:
 
 ```json
 {
+  "name": "typesense-deno-hono-full-text-search",
+  "version": "1.0.0",
+  "exports": "./src/server.ts",
   "tasks": {
     "dev": "deno run --allow-net --allow-env --allow-read --allow-sys --env-file=.env --watch src/server.ts",
     "start": "deno run --allow-net --allow-env --allow-read --allow-sys --env-file=.env src/server.ts",
-    "db:migrate": "deno run --allow-net --allow-env --allow-read --allow-sys --env-file=.env src/migrate.ts"
+    "db:migrate": "deno run --allow-net --allow-env --allow-read --allow-sys --env-file=.env src/migrate.ts",
+    "check": "deno check src/server.ts src/migrate.ts"
   },
   "imports": {
     "hono": "jsr:@hono/hono@^4.13.4",
@@ -124,6 +128,13 @@ Deno has no bundler or build step, so there is no `tsconfig.json` to generate. I
   },
   "compilerOptions": {
     "strict": true
+  },
+  "fmt": {
+    "include": [
+      "src/"
+    ],
+    "lineWidth": 100,
+    "singleQuote": true
   },
   "nodeModulesDir": "auto"
 }
@@ -136,7 +147,7 @@ The `--env-file` flag is built into Deno, so no dotenv package is needed.
 ```plaintext
 typesense-deno-hono-search-app/
 ├── db/
-│   └── schema.sql           # Table, indexes, and updated_at trigger
+│   └── schema.sql           # Table, indexes, updated_at trigger, seed books
 ├── src/
 │   ├── config/
 │   │   ├── database.ts      # postgres.js connection pool
@@ -163,14 +174,18 @@ Create your `.env` file:
 
 ```bash
 PORT=3000
+
+# PostgreSQL
 DATABASE_URL=postgres://postgres:password@localhost:5432/testdb
 
+# Typesense
 TYPESENSE_HOST=localhost
 TYPESENSE_PORT=8108
 TYPESENSE_PROTOCOL=http
 TYPESENSE_API_KEY=xyz
 TYPESENSE_COLLECTION=books
 
+# Sync tuning
 SYNC_INTERVAL_SECONDS=60
 SYNC_BATCH_SIZE=1000
 ```
@@ -228,7 +243,7 @@ export const sql = postgres(env.DATABASE_URL, {
 
 ## Step 5: Define the Database Schema and Queries
 
-Define your `books` table in `db/schema.sql`:
+Define your `books` table in `db/schema.sql`, along with a few seed books:
 
 ```sql
 CREATE TABLE IF NOT EXISTS books (
@@ -260,9 +275,22 @@ CREATE TRIGGER books_touch_updated_at
   BEFORE UPDATE ON books
   FOR EACH ROW
   EXECUTE FUNCTION books_touch_updated_at();
+
+INSERT INTO books (title, authors, publication_year, average_rating, image_url, ratings_count)
+SELECT * FROM (
+  VALUES
+    ('Harry Potter and the Philosopher''s Stone', ARRAY['J.K. Rowling'], 1997, 4.47, 'https://covers.openlibrary.org/b/id/10521270-L.jpg', 9278000),
+    ('The Hobbit', ARRAY['J.R.R. Tolkien'], 1937, 4.28, 'https://covers.openlibrary.org/b/id/6979861-L.jpg', 3400000),
+    ('Dune', ARRAY['Frank Herbert'], 1965, 4.25, 'https://covers.openlibrary.org/b/id/11481354-L.jpg', 1100000),
+    ('Good Omens', ARRAY['Terry Pratchett', 'Neil Gaiman'], 1990, 4.26, 'https://covers.openlibrary.org/b/id/8231990-L.jpg', 600000),
+    ('The Left Hand of Darkness', ARRAY['Ursula K. Le Guin'], 1969, 4.07, 'https://covers.openlibrary.org/b/id/8231856-L.jpg', 180000)
+) AS seed (title, authors, publication_year, average_rating, image_url, ratings_count)
+WHERE NOT EXISTS (SELECT 1 FROM books);
 ```
 
 The trigger maintains `updated_at` in the database rather than in application code, so rows changed outside this API are still picked up by the incremental sync in Step 8.
+
+The `INSERT` at the end adds five seed books, but only when the table is empty, so running the migration again doesn't duplicate them.
 
 Create `src/migrate.ts` to apply the schema:
 
@@ -758,7 +786,7 @@ The `syncInProgress` guard stops a slow run from overlapping the next tick.
 
 ## Step 10: Build the CRUD API with real-time sync
 
-Add this to `src/routes/books.ts`. Each write syncs to Typesense **asynchronously** so the HTTP response returns immediately:
+Add this to `src/routes/books.ts`. Each write syncs the book to Typesense before it sends the HTTP response:
 
 ```typescript
 import { Hono } from 'hono';
@@ -984,14 +1012,17 @@ Collection 'books' not found. Creating...
 Collection 'books' created.
 Running startup sync...
 Typesense collection is empty — running a full sync.
-Full sync completed: 0 books indexed.
+Full sync started, stamped 2026-02-25T11:30:39.000Z
+Full sync: 5 books indexed so far.
+Full sync completed: 5 books indexed.
 Starting background sync worker (every 60s)...
+Listening on http://0.0.0.0:3000/ (http://localhost:3000/)
 Server is running on http://localhost:3000
 ```
 
 ## Testing the API
 
-**Create a book** - syncs to Typesense in the background:
+**Create a book** - syncs to Typesense immediately:
 
 ```bash
 curl -X POST http://localhost:3000/books \
