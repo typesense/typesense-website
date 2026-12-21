@@ -108,12 +108,12 @@ import org.typesense.resources.*;
   <template v-slot:Go>
 
 ```go
-// $ go get github.com/typesense/typesense-go/v3/typesense
+// $ go get github.com/typesense/typesense-go/v4/typesense
 
 import (
-  "github.com/typesense/typesense-go/v3/typesense"
-  "github.com/typesense/typesense-go/v3/typesense/api"
-  "github.com/typesense/typesense-go/v3/typesense/api/pointer"
+  "github.com/typesense/typesense-go/v4/typesense"
+  "github.com/typesense/typesense-go/v4/typesense/api"
+  "github.com/typesense/typesense-go/v4/typesense/api/pointer"
 )
 ```
 
