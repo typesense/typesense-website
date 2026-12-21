@@ -118,7 +118,7 @@ Now that the collection is set up, we can load the sample dataset.
    gunzip books.jsonl.gz
    ```
 
-3. Load the dataset in to Typesense:
+3. Load the dataset into Typesense:
 
    ```shell
    curl "http://localhost:8108/collections/books/documents/import" \
