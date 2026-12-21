@@ -176,9 +176,11 @@ Let's create the project structure step by step. After each step, we'll show you
 
    ```plaintext
    typesense-react-native-search-bar/
+   ├── assets/
    ├── node_modules/
    ├── App.tsx
    ├── app.json
+   ├── index.ts
    ├── package-lock.json
    ├── package.json
    └── tsconfig.json
@@ -194,11 +196,13 @@ Let's create the project structure step by step. After each step, we'll show you
 
    ```plaintext
    typesense-react-native-search-bar/
+   ├── assets/
    ├── components/
    ├── types/
    ├── utils/
    ├── App.tsx
    ├── app.json
+   ├── index.ts
    ├── package-lock.json
    ├── package.json
    └── tsconfig.json
@@ -219,12 +223,18 @@ Let's create the project structure step by step. After each step, we'll show you
    EXPO_PUBLIC_TYPESENSE_PROTOCOL=http
    ```
 
+   The Expo template's `.gitignore` only ignores `.env*.local` files, so add `.env` to it to keep your API key out of version control:
+
+   ```bash
+   echo ".env" >> .gitignore
+   ```
+
    :::tip Important
    - For **Android emulator**, use `10.0.2.2` as the host (this maps to `localhost` on your machine)
    - For **iOS simulator**, use `localhost` as the host
    - For **physical devices**, use your machine's local IP address (e.g., `192.168.1.100`) or use a tunneling service like [ngrok](https://ngrok.com/)
 
-   Expo automatically loads environment variables starting with `EXPO_PUBLIC_` and makes them available to your app via `process.env`.
+   Expo automatically loads environment variables starting with `EXPO_PUBLIC_` and makes them available to your app via `process.env`. Expo writes these values into the JavaScript bundle, so whenever you change `.env`, stop the development server and start it again with `npx expo start --clear`.
    :::
 
    Using env variables is **NOT recommended** for production apps since they are bundled with the app. Instead, you want to generate a <RouterLink :to="`/${$site.themeConfig.typesenseLatestVersion}/api/api-keys.html#search-only-api-key`">search-only API key</RouterLink> and serve it to your app from a backend endpoint, along with your Typesense cluster endpoints. This way you can rotate your API keys and change your cluster endpoints at any point as needed.
@@ -261,6 +271,8 @@ Let's create the project structure step by step. After each step, we'll show you
    ├── .env
    ├── App.tsx
    ├── app.json
+   ├── index.ts
+   ├── package-lock.json
    ├── package.json
    └── tsconfig.json
    ```
@@ -323,6 +335,8 @@ Let's create the project structure step by step. After each step, we'll show you
    ├── .env
    ├── App.tsx
    ├── app.json
+   ├── index.ts
+   ├── package-lock.json
    ├── package.json
    └── tsconfig.json
    ```
@@ -520,6 +534,7 @@ Let's create the project structure step by step. After each step, we'll show you
 
     ```plaintext
     typesense-react-native-search-bar/
+    ├── assets/
     ├── components/
     │   ├── BookCard.tsx
     │   ├── BookList.tsx
@@ -532,6 +547,8 @@ Let's create the project structure step by step. After each step, we'll show you
     ├── .env
     ├── App.tsx
     ├── app.json
+    ├── index.ts
+    ├── package-lock.json
     ├── package.json
     └── tsconfig.json
     ```
@@ -547,6 +564,29 @@ Let's create the project structure step by step. After each step, we'll show you
     - Press `a` to open in Android emulator.
     - Press `i` to open in iOS simulator.
     - Press `w` to open in web browser.
+
+    To switch from the Android emulator to the iOS simulator, set `EXPO_PUBLIC_TYPESENSE_HOST=localhost` in `.env`, then stop the server and start it again with `npx expo start --clear` before you press `i`.
+
+    :::tip Xcode 27
+    Xcode 27 replaces the Simulator app with Device Hub. The Expo CLI in SDK 54 still looks for the Simulator app, so pressing `i` fails with `CommandError: Can't determine id of Simulator app`. While `npx expo start` is running, you can install Expo Go in the simulator and open the app yourself instead:
+
+    ```bash
+    # Boot an iPhone simulator (skip this if one is already booted;
+    # see `xcrun simctl list devices` for the names) and show it in Device Hub
+    xcrun simctl boot "iPhone 17"
+    open -a DeviceHub
+
+    # Install Expo Go for SDK 54 (only needed once)
+    curl -L -o /tmp/expo-go.tar.gz https://github.com/expo/expo-go-releases/releases/download/Expo-Go-54.0.7/Expo-Go-54.0.7.tar.gz
+    mkdir -p /tmp/Exponent.app && tar -xzf /tmp/expo-go.tar.gz -C /tmp/Exponent.app
+    xcrun simctl install booted /tmp/Exponent.app
+
+    # Open the app in Expo Go
+    xcrun simctl launch booted host.exp.Exponent
+    sleep 5
+    xcrun simctl openurl booted exp://127.0.0.1:8081
+    ```
+    :::
 
 You've successfully built a mobile search interface with React Native and Typesense!
 
