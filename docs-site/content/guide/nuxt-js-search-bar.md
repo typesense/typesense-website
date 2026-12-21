@@ -196,7 +196,7 @@ Let's create the project structure step by step. After each step, we'll show you
     ```typescript
     // https://nuxt.com/docs/api/configuration/nuxt-config
     export default defineNuxtConfig({
-      compatibilityDate: "2024-07-15",
+      compatibilityDate: "2025-07-15",
       devtools: { enabled: true },
       runtimeConfig: {
         public: {
