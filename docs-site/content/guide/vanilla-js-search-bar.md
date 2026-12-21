@@ -26,7 +26,7 @@ What makes Typesense special:
 
 This guide will use [Vite](https://vitejs.dev/), a modern build tool that provides a fast development experience for vanilla JavaScript projects.
 
-Please ensure you have [Node.js](https://nodejs.org/en) (version `^20.19.0 || >=22.12.0`) and [Docker](https://docs.docker.com/get-docker/) installed on your machine before proceeding. You will need it to run a typesense server locally and load it with some data. This will be used as a backend for this project.
+Please ensure you have [Node.js](https://nodejs.org/en) (version 20.19.0 or later on Node.js 20, or 22.12.0 and later) and [Docker](https://docs.docker.com/get-docker/) installed on your machine before proceeding. You will need it to run a typesense server locally and load it with some data. This will be used as a backend for this project.
 
 This guide will use a Linux environment, but you can adapt the commands to your operating system.
 
@@ -264,7 +264,7 @@ Let's create the project structure step by step. After each step, we'll show you
         </a>
         <div id="app">
           <header class="header">
-            <h1>Vanilla JS Search Bar</h1>
+            <h1>Vanilla JavaScript Search Bar</h1>
             <p class="subtitle">
               powered by
               <a href="https://typesense.org/" target="_blank" rel="noopener noreferrer">
@@ -284,7 +284,7 @@ Let's create the project structure step by step. After each step, we'll show you
             </div>
 
             <div id="stats" class="results-count"></div>
-            
+
             <div id="hits" class="book-grid"></div>
           </main>
         </div>
@@ -364,9 +364,9 @@ Let's create the project structure step by step. After each step, we'll show you
               <div class="book-card">
                 ${hit.image_url ? html`
                   <div class="book-image-container">
-                    <img 
-                      src="${hit.image_url}" 
-                      alt="Cover of ${hit.title}" 
+                    <img
+                      src="${hit.image_url}"
+                      alt="Cover of ${hit.title}"
                       class="book-image"
                     />
                   </div>
@@ -505,7 +505,7 @@ Just save this as `index.html` and open it in your browser. It will work as long
 
 Here's how the final output should look like:
 
-![Vanilla JS Search Bar Final Output](~@images/vanilla-js-search-bar/final-output.png)
+![Vanilla JavaScript Search Bar Final Output](~@images/vanilla-js-search-bar/final-output.png)
 
 ## Source Code
 

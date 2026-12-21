@@ -108,7 +108,7 @@ module.exports = {
         ['/guide/next-js-search-bar', 'Search Bar in Next.js'],
         ['/guide/nuxt-js-search-bar', 'Search Bar in Nuxt.js'],
         ['/guide/astro-search-bar', 'Search Bar in Astro'],
-        ['/guide/vanilla-js-search-bar', 'Search Bar in Vanilla JS'],
+        ['/guide/vanilla-js-search-bar', 'Search Bar in Vanilla JavaScript'],
         ['/guide/solid-js-search-bar', 'Search Bar in Solid.js'],
         ['/guide/sveltekit-search-bar', 'Search Bar in SvelteKit'],
         ['/guide/react-native-search-bar', 'Search Bar in React Native'],
