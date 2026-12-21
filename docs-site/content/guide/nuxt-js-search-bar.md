@@ -46,11 +46,12 @@ Once Docker is installed, you can run a Typesense container in the background us
 
   ```bash
   export TYPESENSE_API_KEY=xyz
-    docker run -d -p 8108:8108 \
-      -v"$(pwd)"/typesense-data:/data typesense/typesense:{{ $site.themeConfig.typesenseLatestVersion }} \
-      --data-dir /data \
-      --api-key=$TYPESENSE_API_KEY \
-      --enable-cors
+  docker run -d -p 8108:8108 \
+    -v "$(pwd)"/typesense-data:/data \
+    typesense/typesense:{{ $site.themeConfig.typesenseLatestVersion }} \
+    --data-dir /data \
+    --api-key=$TYPESENSE_API_KEY \
+    --enable-cors
   ```
 
     </template>
