@@ -37,7 +37,7 @@ Before writing code, let's understand how the pieces fit together:
 
 Please ensure you have the following installed:
 
-- [Python 3.12+](https://www.python.org/downloads/)
+- [Python 3.11 to 3.13](https://www.python.org/downloads/) (Chainlit doesn't support Python 3.14 yet)
 - [Docker](https://docs.docker.com/get-docker/) (for running Typesense)
 - An [OpenAI API Key](https://platform.openai.com/)
 - A [Movie of the Night API Key](https://developers.movieofthenight.com/)
@@ -79,7 +79,7 @@ cd typesense-langchain-ai-search
 python3 -m venv .venv
 source .venv/bin/activate
 
-pip install chainlit langchain langchain-openai typesense python-dotenv requests
+pip install chainlit==2.12.0 langchain==1.7.0 langchain-openai==1.8.11 typesense==2.2.0 python-dotenv==1.2.4 requests==2.34.2 pandas==3.1.2 sentence-transformers==6.3.0
 ```
 
 What each dependency does:
@@ -90,16 +90,22 @@ What each dependency does:
 - [**typesense**](https://pypi.org/project/typesense/) - Official Python client for Typesense
 - [**python-dotenv**](https://pypi.org/project/python-dotenv/) - Loads environment variables from a `.env` file
 - [**requests**](https://pypi.org/project/requests/) - HTTP library for making API calls to external services
+- [**pandas**](https://pypi.org/project/pandas/) - Loads and cleans the movie dataset in `seed.py`
+- [**sentence-transformers**](https://pypi.org/project/sentence-transformers/) - Installs PyTorch, which `seed.py` imports
 
 ## Step 3: Create the project structure
 
 ```bash
-mkdir -p app/core app/logic app/services app/public
+mkdir -p app/core app/logic app/services
 touch .env seed.py
-touch app/main.py app/chainlit.md
-touch app/core/__init__.py app/core/env.py app/core/models.py app/core/typesense.py
-touch app/logic/__init__.py app/logic/query_parser.py app/logic/recommendation.py
-touch app/services/__init__.py app/services/motn.py
+touch app/main.py
+touch app/core/env.py app/core/models.py app/core/typesense.py
+touch app/logic/query_parser.py app/logic/recommendation.py
+touch app/services/motn.py
+echo "# Marks app directory as package" > app/__init__.py
+echo "# Marks app/core directory as package" > app/core/__init__.py
+echo "# Marks app/logic directory as package" > app/logic/__init__.py
+echo "# Marks app/services directory as package" > app/services/__init__.py
 ```
 
 Your project should look like this:
@@ -110,8 +116,6 @@ typesense-langchain-ai-search/
 ├── seed.py                    # Script to fetch seed data and index to Typesense
 ├── app/
 │   ├── main.py                # Chainlit UI entrypoint
-│   ├── chainlit.md            # Welcome screen markdown
-│   ├── public/                # Static assets (logos, images)
 │   ├── core/                  # Configuration and connections
 │   │   ├── env.py
 │   │   ├── models.py
@@ -130,8 +134,8 @@ Add your API keys to `.env`:
 ```bash
 # OpenAI Configuration
 OPENAI_API_KEY=your_openai_api_key_here
-OPENAI_MODEL=gpt-4o-mini
-OPENAI_EMBEDDING_MODEL=text-embedding-3-small
+LLM_MODEL=gpt-4o-mini
+LLM_BASE_URL=https://api.openai.com/v1
 
 # Movie of the Night Configuration
 MOTN_API_KEY=your_motn_api_key_here
@@ -139,20 +143,24 @@ MOTN_API_KEY=your_motn_api_key_here
 # Typesense Configuration
 TYPESENSE_HOST=localhost
 TYPESENSE_PORT=8108
-TYPESENSE_PROTOCOL=http
 TYPESENSE_API_KEY=xyz
-TYPESENSE_COLLECTION_NAME=movies
 ```
 
-Create a helper function in `app/core/env.py` to securely read these:
+Create a helper function in `app/core/env.py` to securely read these. It loads `.env` from the directory you run the app in, falls back to the project root, and lets values in `.env` override variables already set in your shell:
 
 ```python
 import os
 from dotenv import load_dotenv
 
-load_dotenv()
+# Locate and load the .env file once globally
+dotenv_path = os.path.join(os.getcwd(), ".env")
+if not os.path.exists(dotenv_path):
+    # Go up 3 levels from app/core/env.py to reach root
+    dotenv_path = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), ".env")
+load_dotenv(dotenv_path=dotenv_path, override=True)
 
-def get_env(key: str, default: str = "") -> str:
+def get_env(key: str, default: any = None) -> any:
+    """Retrieves the value of an environment variable, returning a default if not found."""
     return os.getenv(key, default)
 ```
 
@@ -166,17 +174,21 @@ Next, we establish connections to Typesense and OpenAI.
 import typesense
 from app.core.env import get_env
 
+# Typesense Connection Details
+TYPESENSE_HOST = get_env("TYPESENSE_HOST", "localhost")
+TYPESENSE_PORT = get_env("TYPESENSE_PORT", "8108")
+TYPESENSE_API_KEY = get_env("TYPESENSE_API_KEY", get_env("PUBLIC_TYPESENSE_API_KEY", "xyz"))
+
+# Initialize Typesense Client
 client = typesense.Client({
     'nodes': [{
-        'host': get_env('TYPESENSE_HOST', 'localhost'),
-        'port': get_env('TYPESENSE_PORT', '8108'),
-        'protocol': get_env('TYPESENSE_PROTOCOL', 'http')
+        'host': TYPESENSE_HOST,
+        'port': TYPESENSE_PORT,
+        'protocol': 'http'
     }],
-    'api_key': get_env('TYPESENSE_API_KEY', 'xyz'),
-    'connection_timeout_seconds': 5
+    'api_key': TYPESENSE_API_KEY,
+    'connection_timeout_seconds': 120
 })
-
-collection_name = get_env('TYPESENSE_COLLECTION_NAME', 'movies')
 ```
 
 The Typesense Python client automatically handles complex resilience patterns under the hood. Even with this simple configuration, it manages **connection pooling**, **round-robin load balancing** across multiple nodes, and **automatic retries** with backoff if a node goes down, ensuring high availability without requiring any custom wrapper code.
@@ -415,37 +427,93 @@ When seeding large datasets (e.g., millions of records), be extremely mindful of
 While our initial seed data contains static details like overviews and cast members, we want to fetch the latest, live streaming availability and posters when a user searches for a movie. 
 
 ```python
+import time
 import requests
-from langchain_core.tools import tool
 from app.core.env import get_env
+from urllib3.util import Retry
+from requests.adapters import HTTPAdapter
+
+from langchain_core.tools import tool
+
+def _make_motn_session() -> requests.Session:
+    """Creates a fresh Movie of the Night session with retry strategy"""
+    session = requests.Session()
+    session.headers.update({
+        "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        "accept": "application/json"
+    })
+    retry_strategy = Retry(
+        total=3,
+        backoff_factor=1.0,
+        status_forcelist=[429, 500, 502, 503, 504],
+        allowed_methods=["GET"],
+        raise_on_status=False
+    )
+    adapter = HTTPAdapter(max_retries=retry_strategy)
+    session.mount("https://", adapter)
+    session.mount("http://", adapter)
+    return session
+
+def _motn_get(url: str, headers: dict, max_retries: int = 3) -> requests.Response | None:
+    """
+    GET with manual retry for ConnectionResetError.
+    Creates a fresh session per retry instead of reusing a potentially
+    stale pooled connection.
+    """
+    for attempt in range(max_retries):
+        session = _make_motn_session()
+        try:
+            resp = session.get(url, headers=headers, timeout=8)
+            return resp
+        except (ConnectionError, requests.exceptions.ConnectionError) as e:
+            if attempt < max_retries - 1:
+                wait = 1.0 * (attempt + 1)
+                print(f"[MOTN] Connection reset on attempt {attempt + 1}, retrying in {wait}s...")
+                time.sleep(wait)
+            else:
+                print(f"[MOTN] All {max_retries} attempts failed for {url}: {e}")
+                return None
+        finally:
+            session.close()
+    return None
 
 @tool
 def fetch_motn_info(movie_id: str) -> dict:
-    """Fetches watch providers and poster paths using the movie's ID."""
+    """Fetches watch providers (streaming/rent/buy) and poster paths from the Movie of the Night API using the movie's TMDB ID."""
     motn_key = get_env("MOTN_API_KEY")
     info = {
         "poster_url": None,
-        "watch_providers": {"streaming": [], "rent": [], "buy": []}
+        "watch_providers": {
+            "streaming": [], 
+            "rent": [],
+            "buy": []
+        }
     }
 
-    if not motn_key:
+    print(f"[MOTN] Fetching info for movie_id={movie_id}")
+
+    if not motn_key or motn_key == "1234":
         return info
 
-    headers = {"X-API-Key": motn_key}
-    url = f"https://api.movieofthenight.com/v4/shows/movie/{movie_id}"
-    
+    headers = {
+        "X-API-Key": motn_key
+    }
+
     try:
-        resp = requests.get(url, headers=headers, timeout=8)
-        if resp.status_code == 200:
+        url = f"https://api.movieofthenight.com/v4/shows/movie/{movie_id}"
+        resp = _motn_get(url, headers)
+        if resp and resp.status_code == 200:
             data = resp.json()
             
             # Fetch poster
             image_set = data.get("imageSet", {})
             vertical_poster = image_set.get("verticalPoster", {})
-            info["poster_url"] = vertical_poster.get("w480") or vertical_poster.get("original")
+            info["poster_url"] = vertical_poster.get("w480") or vertical_poster.get("w360") or vertical_poster.get("original")
 
-            # Fetch US watch providers
-            us_providers = data.get("streamingOptions", {}).get("us", [])
+            # Fetch watch providers for US
+            streaming_options = data.get("streamingOptions", {})
+            us_providers = streaming_options.get("us", [])
+            
             for provider in us_providers:
                 service_name = provider.get("service", {}).get("name", "")
                 stream_type = provider.get("type", "")
@@ -460,20 +528,25 @@ def fetch_motn_info(movie_id: str) -> dict:
             # Deduplicate provider lists
             for k in info["watch_providers"]:
                 info["watch_providers"][k] = list(set(info["watch_providers"][k]))
+
     except Exception as e:
-        print(f"[WARNING] Failed to fetch MOTN info: {e}")
+        print(f"[WARNING] Failed to fetch MOTN info for movie {movie_id}: {e}")
 
     return info
 ```
-We define this API client as a LangChain `@tool`. The `@tool` decorator transforms a standard Python function into a structured tool that LangChain agents or chains can automatically inspect, understand (via its schema and docstring), and execute as part of an agentic workflow. Here, it queries the Movie of the Night API using the TMDB movie ID to parse subscription, rent, and buy options for the US market.
+We define this API client as a LangChain `@tool`. The `@tool` decorator transforms a standard Python function into a structured tool that LangChain agents or chains can automatically inspect, understand (via its schema and docstring), and execute as part of an agentic workflow. Here, it queries the Movie of the Night API using the TMDB movie ID to parse subscription, rent, and buy options for the US market. The `_make_motn_session` and `_motn_get` helpers make that call resilient: the session's `Retry` adapter backs off and retries on HTTP 429 and 5xx responses, and `_motn_get` opens a fresh session when a connection gets reset.
 
 ## Step 7: Domain Logic (Query Parsing & Recommendation)
 
 ### The LLM Query Parser (`app/logic/query_parser.py`)
 
-When a user asks: *"Show me 90s action movies like Die Hard that have a high rating"*, we need to extract:
-- `search_query`: "Die Hard" (for vector/semantic matching)
-- `filters`: "release_date: [1990 TO 1999] && genres: Action && vote_average: >= 7.0"
+When a user asks: *"Show me action movies like Die Hard with a lone hero fighting terrorists"*, we need to extract:
+- `semantic_query`: something like "lone hero fighting terrorists" (for vector/semantic matching)
+- `filters`: the genre `Action`, plus `Die Hard` in `exclude_titles`, so the movie the user compared against doesn't come back as a recommendation. `build_filter_string` turns these into `genres:=["Action"] && title:!="Die Hard"`.
+
+The parser only extracts cast, directors, genres, a single release year and titles to exclude, which map to the `cast`, `director`, `genres`, `release_year` and `title` fields in our schema.
+
+In `app/logic/query_parser.py`:
 ```python
 import json
 from langchain_openai import ChatOpenAI
@@ -581,24 +654,17 @@ def parse_query(user_query: str) -> dict:
         pydantic_parser = PydanticOutputParser(pydantic_object=MovieSearchQuery)
 
         prompt = ChatPromptTemplate.from_messages([
-            ("system", "You are a movie search query parser. Extract hard filters and semantic search themes.
-"
-                       "Your output must conform to the JSON schema instructions below:
-"
-                       "{format_instructions}
-"
-                       "Do not include actor names, director names, or genres in the semantic query.
-"
-                       "If the user asks for movies 'like' or 'similar to' a specific movie, add that movie to exclude_titles.
-"
-                       "Do not infer or guess values; only extract what is explicitly mentioned.
-"
+            ("system", "You are a movie search query parser. Extract hard filters and semantic search themes.\n"
+                       "Your output must conform to the JSON schema instructions below:\n"
+                       "{format_instructions}\n"
+                       "Do not include actor names, director names, or genres in the semantic query.\n"
+                       "If the user asks for movies 'like' or 'similar to' a specific movie, add that movie to exclude_titles.\n"
+                       "Do not infer or guess values; only extract what is explicitly mentioned.\n"
                        "IMPORTANT: Allowed genres are: 'Drama', 'Comedy', 'Thriller', 'Action', 'Romance', "
                        "'Adventure', 'Crime', 'Science Fiction', 'Horror', 'Family', 'Fantasy', 'Mystery', "
                        "'Animation', 'History', 'Music', 'War', 'Documentary', 'Western', 'Foreign', 'TV Movie'. "
                        "You must normalize extracted genres to match these database names exactly. "
-                       "For example, map 'Animated' to 'Animation', 'Sci-fi' to 'Science Fiction', and 'Romance' to 'Romance'.
-"
+                       "For example, map 'Animated' to 'Animation', 'Sci-fi' to 'Science Fiction', and 'Romance' to 'Romance'.\n"
                        "Return ONLY the raw JSON output matching the schema with no extra text."),
             ("user", "Query: {query}")
         ])
@@ -749,19 +815,12 @@ def synthesize_recommendations(user_query: str, movies_data: list) -> str:
         streaming = ", ".join(providers.get("streaming", [])) if providers.get("streaming") else "Not streaming (Rent/Buy only)"
         rent = ", ".join(providers.get("rent", [])) if providers.get("rent") else "None"
 
-        movies_text += f"{idx}. {movie['title']} ({movie.get('release_year', 'N/A')})
-"
-        movies_text += f"   Director: {movie.get('director', 'N/A')}
-"
-        movies_text += f"   Cast: {', '.join(movie.get('cast', []))}
-"
-        movies_text += f"   Overview: {movie['overview']}
-"
-        movies_text += f"   Streaming: {streaming}
-"
-        movies_text += f"   Rent/Buy: {rent}
-
-"
+        movies_text += f"{idx}. {movie['title']} ({movie.get('release_year', 'N/A')})\n"
+        movies_text += f"   Director: {movie.get('director', 'N/A')}\n"
+        movies_text += f"   Cast: {', '.join(movie.get('cast', []))}\n"
+        movies_text += f"   Overview: {movie['overview']}\n"
+        movies_text += f"   Streaming: {streaming}\n"
+        movies_text += f"   Rent/Buy: {rent}\n\n"
 
     try:
         llm = ChatOpenAI(
@@ -777,10 +836,7 @@ def synthesize_recommendations(user_query: str, movies_data: list) -> str:
                        "cinematic recommendation response. Explain why these movies fit the user's request. "
                        "Highlight where they are streaming (subscription) or if they are only available for rent/buy. "
                        "Be conversational, engaging, and professional. Use markdown formatting."),
-            ("user", "User Request: {query}
-
-Retrieved Movies & Live Watch Providers:
-{movies}")
+            ("user", "User Request: {query}\n\nRetrieved Movies & Live Watch Providers:\n{movies}")
         ])
 
         chain = prompt | llm | StrOutputParser()
@@ -790,9 +846,7 @@ Retrieved Movies & Live Watch Providers:
     except Exception as e:
         print(f"[WARNING] LLM synthesis failed: {e}. Using rule-based fallback synthesis.")
 
-        fallback = f"### Here are the top movie recommendations for your query: *\"{user_query}\"*
-
-"
+        fallback = f"### Here are the top movie recommendations for your query: *\"{user_query}\"*\n\n"
         for idx, movie in enumerate(movies_data, 1):
             providers = movie.get("watch_providers", {})
             streaming = providers.get("streaming", [])
@@ -801,18 +855,12 @@ Retrieved Movies & Live Watch Providers:
             stream_info = f"Streaming on **{', '.join(streaming)}**" if streaming else "Not available on subscription streaming services."
             rent_info = f" Available to rent/buy on **{', '.join(rent[:4])}**." if rent else ""
 
-            fallback += f"**{idx}. {movie['title']}** ({movie.get('release_year', 'N/A')})
-"
-            fallback += f"- *Director*: {movie.get('director', 'N/A')} | *Cast*: {', '.join(movie.get('cast', []))}
-"
-            fallback += f"- *Overview*: {movie['overview']}
-"
-            fallback += f"- *Where to watch*: {stream_info}{rent_info}
+            fallback += f"**{idx}. {movie['title']}** ({movie.get('release_year', 'N/A')})\n"
+            fallback += f"- *Director*: {movie.get('director', 'N/A')} | *Cast*: {', '.join(movie.get('cast', []))}\n"
+            fallback += f"- *Overview*: {movie['overview']}\n"
+            fallback += f"- *Where to watch*: {stream_info}{rent_info}\n\n"
 
-"
-
-        fallback += "
-*(Note: LLM synthesis is running in rule-based fallback mode. Please update the OPENAI_API_KEY in your .env file to enable full conversational AI features.)*"
+        fallback += "\n*(Note: LLM synthesis is running in rule-based fallback mode. Please update the OPENAI_API_KEY in your .env file to enable full conversational AI features.)*"
         return fallback
 ```
 
@@ -824,7 +872,9 @@ import os
 import sys
 import base64
 
+# Prevent Engine.IO socket payload limit errors during fast hot-reloads
 from engineio.payload import Payload
+Payload.max_decode_packets = 256
 
 # Add project root to sys.path so 'app' imports work when executed via chainlit CLI
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -837,13 +887,18 @@ from app.services.motn import fetch_motn_info
 from app.logic.recommendation import synthesize_recommendations
 from concurrent.futures import ThreadPoolExecutor
 
-# Prevent Engine.IO socket payload limit errors during fast hot-reloads
-Payload.max_decode_packets = 256
-
 
 # ---------------------------------------------------------------------------
 # Chainlit Handlers
 # ---------------------------------------------------------------------------
+# @cl.on_chat_start
+# async def start():
+#     # Read and send chainlit.md content dynamically based on this file's location
+#     welcome_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "chainlit.md")
+#     with open(welcome_path, "r", encoding="utf-8") as f:
+#         content = f.read()
+#     await cl.Message(content=content).send()
+
 @cl.on_chat_start
 async def start():
     content = f"""
@@ -891,8 +946,7 @@ async def main(message: cl.Message):
 
         active_filters = {k: v for k, v in filters.items() if v}
         filter_summary = f"Filters: {active_filters}" if active_filters else "No hard filters detected."
-        step.output = f"Semantic query: '{semantic_query}'
-{filter_summary}"
+        step.output = f"Semantic query: '{semantic_query}'\n{filter_summary}"
 
     # ------------------------------------------------------------------
     # Step 2 — Embed semantic query + run Typesense hybrid search
@@ -930,9 +984,7 @@ async def main(message: cl.Message):
         # Provide a helpful message if filters were too restrictive
         no_result_msg = f"Sorry, I couldn't find any movies matching: *\"{user_query}\"*"
         if filter_by:
-            no_result_msg += f"
-
-> ℹ️ Search was filtered by: `{filter_by}`. Try rephrasing if this seems too strict."
+            no_result_msg += f"\n\n> ℹ️ Search was filtered by: `{filter_by}`. Try rephrasing if this seems too strict."
         await cl.Message(content=no_result_msg).send()
         return
 
@@ -984,9 +1036,7 @@ async def main(message: cl.Message):
     # ------------------------------------------------------------------
     # Step 4 — Format and send final response
     # ------------------------------------------------------------------
-    response_content = "### Here are movies that I recommend:
-
-"
+    response_content = "### Here are movies that I recommend:\n\n"
 
     for movie in movies:
         providers = movie.get("watch_providers", {})
@@ -996,31 +1046,18 @@ async def main(message: cl.Message):
         stream_str = ", ".join(streaming) if streaming else "Not available on subscription streaming"
         rent_str = ", ".join(rent[:4]) if rent else "Not listed"
 
-        response_content += f"#### 🎥 {movie['title']} ({movie.get('release_year', 'N/A')})
-"
+        response_content += f"#### 🎥 {movie['title']} ({movie.get('release_year', 'N/A')})\n"
 
         if movie.get("poster_url"):
-            response_content += f"![Poster]({movie['poster_url']})
+            response_content += f"![Poster]({movie['poster_url']})\n\n"
 
-"
-
-        response_content += f"**Director:** {movie.get('director', 'Unknown')} | **Genres:** {', '.join(movie.get('genres', []))}
-"
-        response_content += f"**Cast:** {', '.join(movie.get('cast', []))}
-"
-        response_content += f"**Relevance Score:** {(1 - movie['score']):.3f}
-"
-        response_content += f"**Synopsis:** {movie['overview']}
-
-"
-        response_content += f"📺 **Stream (US):** {stream_str}
-"
-        response_content += f"💳 **Rent/Buy:** {rent_str}
-
-"
-        response_content += "---
-
-"
+        response_content += f"**Director:** {movie.get('director', 'Unknown')} | **Genres:** {', '.join(movie.get('genres', []))}\n"
+        response_content += f"**Cast:** {', '.join(movie.get('cast', []))}\n"
+        response_content += f"**Relevance Score:** {(1 - movie['score']):.3f}\n"
+        response_content += f"**Synopsis:** {movie['overview']}\n\n"
+        response_content += f"📺 **Stream (US):** {stream_str}\n"
+        response_content += f"💳 **Rent/Buy:** {rent_str}\n\n"
+        response_content += "---\n\n"
 
     await cl.Message(content=response_content).send()
 ```
@@ -1028,6 +1065,19 @@ async def main(message: cl.Message):
 In this UI configuration, we utilize **Chainlit's lifecycle handlers** to coordinate the application state. When a user opens the chat, `@cl.on_chat_start` runs first to render a clean HTML landing interface displaying example queries. Once the user submits a prompt, `@cl.on_message` triggers the core retrieval and enrichment pipeline: it parses the query, executes a hybrid vector search against Typesense, fetches live streaming links from the MOTN tool in parallel using a `ThreadPoolExecutor` (to prevent sequential API request bottlenecks), and streams the formatted result card back. We wrap each major phase inside a `cl.Step` context manager, which automatically displays loading indicators in the chat history so the user can track what the AI is doing in real-time.
 
 ## Step 9: Run the App
+
+The welcome message in `@cl.on_chat_start` is HTML, and Chainlit shows HTML in messages as plain text by default. Create Chainlit's config file:
+
+```bash
+chainlit init
+```
+
+Then open `.chainlit/config.toml` and, in the `[features]` section, change `unsafe_allow_html` to `true`:
+
+```toml
+[features]
+unsafe_allow_html = true
+```
 
 Start the Chainlit server with hot-reloading enabled:
 
