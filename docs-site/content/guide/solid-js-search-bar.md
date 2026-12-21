@@ -171,11 +171,7 @@ Let's create the project structure step by step. After each step, we'll show you
    ```plaintext
    typesense-solid-js-search/
    ├── node_modules/
-   ├── public/
-   │   └── vite.svg
    ├── src/
-   │   ├── assets/
-   │   │   └── solid.svg
    │   ├── App.css
    │   ├── App.tsx
    │   ├── index.css
@@ -184,7 +180,6 @@ Let's create the project structure step by step. After each step, we'll show you
    ├── index.html
    ├── package-lock.json
    ├── package.json
-   ├── README.md
    ├── tsconfig.app.json
    ├── tsconfig.json
    ├── tsconfig.node.json
@@ -202,11 +197,7 @@ Let's create the project structure step by step. After each step, we'll show you
 
    ```plaintext
    typesense-solid-js-search/
-   ├── public/
-   │   └── vite.svg
    ├── src/
-   │   ├── assets/
-   │   │   └── solid.svg
    │   ├── utils/
    │   │   └── typesense.ts
    │   ├── App.css
@@ -217,7 +208,6 @@ Let's create the project structure step by step. After each step, we'll show you
    ├── index.html
    ├── package-lock.json
    ├── package.json
-   ├── README.md
    ├── tsconfig.app.json
    ├── tsconfig.json
    ├── tsconfig.node.json
@@ -277,11 +267,7 @@ Let's create the project structure step by step. After each step, we'll show you
 
    ```plaintext
    typesense-solid-js-search/
-   ├── public/
-   │   └── vite.svg
    ├── src/
-   │   ├── assets/
-   │   │   └── solid.svg
    │   ├── components/
    │   │   ├── BookCard.tsx
    │   │   ├── BookCard.module.css
@@ -302,7 +288,6 @@ Let's create the project structure step by step. After each step, we'll show you
    ├── index.html
    ├── package-lock.json
    ├── package.json
-   ├── README.md
    ├── tsconfig.app.json
    ├── tsconfig.json
    ├── tsconfig.node.json
@@ -533,11 +518,7 @@ Let's create the project structure step by step. After each step, we'll show you
 
    ```plaintext
    typesense-solid-js-search/
-   ├── public/
-   │   └── vite.svg
    ├── src/
-   │   ├── assets/
-   │   │   └── solid.svg
    │   ├── components/
    │   │   ├── BookCard.tsx
    │   │   ├── BookCard.module.css
@@ -560,7 +541,6 @@ Let's create the project structure step by step. After each step, we'll show you
    ├── index.html
    ├── package-lock.json
    ├── package.json
-   ├── README.md
    ├── tsconfig.app.json
    ├── tsconfig.json
    ├── tsconfig.node.json

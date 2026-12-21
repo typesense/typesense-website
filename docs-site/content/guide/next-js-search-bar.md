@@ -177,28 +177,17 @@ Let's create the project structure step by step. After each step, we'll show you
     ├── .next/
     ├── node_modules/
     ├── pages/
-    │   ├── api/
-    │   │   └── hello.ts
     │   ├── _app.tsx
     │   ├── _document.tsx
     │   └── index.tsx
-    ├── public/
-    │   ├── favicon.ico
-    │   ├── file.svg
-    │   ├── globe.svg
-    │   ├── next.svg
-    │   ├── vercel.svg
-    │   └── window.svg
     ├── styles/
     │   ├── globals.css
     │   └── Home.module.css
     ├── .gitignore
-    ├── eslint.config.mjs
     ├── next-env.d.ts
     ├── next.config.ts
     ├── package-lock.json
     ├── package.json
-    ├── README.md
     └── tsconfig.json
     ```
 
@@ -267,28 +256,17 @@ Let's create the project structure step by step. After each step, we'll show you
     ├── lib/
     │   └── instantSearchAdapter.ts
     ├── pages/
-    │   ├── api/
-    │   │   └── hello.ts
     │   ├── _app.tsx
     │   ├── _document.tsx
     │   └── index.tsx
-    ├── public/
-    │   ├── favicon.ico
-    │   ├── file.svg
-    │   ├── globe.svg
-    │   ├── next.svg
-    │   ├── vercel.svg
-    │   └── window.svg
     ├── styles/
     │   ├── globals.css
     │   └── Home.module.css
     ├── .gitignore
-    ├── eslint.config.mjs
     ├── next-env.d.ts
     ├── next.config.ts
     ├── package-lock.json
     ├── package.json
-    ├── README.md
     └── tsconfig.json
     ```
 
@@ -346,28 +324,17 @@ Let's create the project structure step by step. After each step, we'll show you
     ├── lib/
     │   └── instantSearchAdapter.ts
     ├── pages/
-    │   ├── api/
-    │   │   └── hello.ts
     │   ├── _app.tsx
     │   ├── _document.tsx
     │   └── index.tsx
-    ├── public/
-    │   ├── favicon.ico
-    │   ├── file.svg
-    │   ├── globe.svg
-    │   ├── next.svg
-    │   ├── vercel.svg
-    │   └── window.svg
     ├── styles/
     │   ├── globals.css
     │   └── Home.module.css
     ├── .gitignore
-    ├── eslint.config.mjs
     ├── next-env.d.ts
     ├── next.config.ts
     ├── package-lock.json
     ├── package.json
-    ├── README.md
     └── tsconfig.json
     ```
 
@@ -561,31 +528,21 @@ Let's create the project structure step by step. After each step, we'll show you
     ├── lib/
     │   └── instantSearchAdapter.ts
     ├── pages/
-    │   ├── api/
-    │   │   └── hello.ts
     │   ├── _app.tsx
     │   ├── _document.tsx
     │   └── index.tsx
     ├── public/
-    │   ├── favicon.ico
-    │   ├── favicon.png
-    │   ├── file.svg
-    │   ├── globe.svg
-    │   ├── next.svg
-    │   ├── vercel.svg
-    │   └── window.svg
+    │   └── favicon.png
     ├── styles/
     │   ├── globals.css
     │   └── Home.module.css
     ├── types/
     │   └── Book.ts
     ├── .gitignore
-    ├── eslint.config.mjs
     ├── next-env.d.ts
     ├── next.config.ts
     ├── package-lock.json
     ├── package.json
-    ├── README.md
     └── tsconfig.json
     ```
 

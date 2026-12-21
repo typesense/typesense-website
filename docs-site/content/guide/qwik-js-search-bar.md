@@ -173,10 +173,6 @@ Let's create the project structure step by step. After each step, we'll show you
     ```plaintext
     typesense-qwik-search/
     ├── node_modules/
-    ├── public/
-    │   ├── favicon.svg
-    │   ├── manifest.json
-    │   └── robots.txt
     ├── src/
     │   ├── components/
     │   │   └── router-head/
@@ -188,12 +184,8 @@ Let's create the project structure step by step. After each step, we'll show you
     │   ├── global.css
     │   └── root.tsx
     ├── .gitignore
-    ├── .prettierignore
-    ├── eslint.config.js
     ├── package-lock.json
     ├── package.json
-    ├── qwik.env.d.ts
-    ├── README.md
     ├── tsconfig.json
     └── vite.config.ts
     ```

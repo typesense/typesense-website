@@ -173,21 +173,15 @@ Let's create the project structure step by step. After each step, we'll show you
    ├── node_modules/
    ├── src/
    │   ├── lib/
-   │   │   ├── assets/
-   │   │   │   └── favicon.svg
    │   │   └── index.ts
    │   ├── routes/
    │   │   ├── +layout.svelte
    │   │   └── +page.svelte
    │   ├── app.d.ts
    │   └── app.html
-   ├── static/
-   │   └── robots.txt
    ├── .gitignore
-   ├── .npmrc
    ├── package-lock.json
    ├── package.json
-   ├── README.md
    ├── tsconfig.json
    └── vite.config.ts
    ```
@@ -351,8 +345,6 @@ Let's create the project structure step by step. After each step, we'll show you
    typesense-sveltekit-search-app/
    ├── src/
    │   ├── lib/
-   │   │   ├── assets/
-   │   │   │   └── favicon.svg
    │   │   ├── components/
    │   │   │   ├── BookCard.svelte
    │   │   │   ├── BookList.svelte
@@ -369,14 +361,10 @@ Let's create the project structure step by step. After each step, we'll show you
    │   │   └── +page.svelte
    │   ├── app.d.ts
    │   └── app.html
-   ├── static/
-   │   └── robots.txt
    ├── .env
    ├── .gitignore
-   ├── .npmrc
    ├── package-lock.json
    ├── package.json
-   ├── README.md
    ├── tsconfig.json
    └── vite.config.ts
    ```

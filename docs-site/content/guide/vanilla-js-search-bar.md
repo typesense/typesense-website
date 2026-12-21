@@ -172,11 +172,7 @@ Let's create the project structure step by step. After each step, we'll show you
     ```plaintext
     typesense-vanilla-js-search/
     ├── node_modules/
-    ├── public/
-    │   └── vite.svg
     ├── src/
-    │   ├── counter.js
-    │   ├── javascript.svg
     │   ├── main.js
     │   └── style.css
     ├── .gitignore
@@ -195,11 +191,7 @@ Let's create the project structure step by step. After each step, we'll show you
 
     ```plaintext
     typesense-vanilla-js-search/
-    ├── public/
-    │   └── vite.svg
     ├── src/
-    │   ├── counter.js
-    │   ├── javascript.svg
     │   ├── main.js
     │   ├── style.css
     │   └── typesense.js
@@ -428,11 +420,8 @@ Let's create the project structure step by step. After each step, we'll show you
     ```plaintext
     typesense-vanilla-js-search/
     ├── public/
-    │   ├── favicon.png
-    │   └── vite.svg
+    │   └── favicon.png
     ├── src/
-    │   ├── counter.js
-    │   ├── javascript.svg
     │   ├── main.js
     │   ├── style.css
     │   └── typesense.js

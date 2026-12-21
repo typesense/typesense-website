@@ -182,15 +182,11 @@ Let's create the project structure step by step. After each step, we'll show you
     ├── node_modules/
     ├── app/
     │   └── app.vue
-    ├── public/
-    │   ├── favicon.ico
-    │   └── robots.txt
     ├── .gitignore
     ├── .nuxt/
     ├── nuxt.config.ts
     ├── package-lock.json
     ├── package.json
-    ├── README.md
     └── tsconfig.json
     ```
 
@@ -239,13 +235,9 @@ Let's create the project structure step by step. After each step, we'll show you
     ├── types/
     ├── utils/
     │   └── instantSearchAdapter.ts
-    ├── public/
-    │   ├── favicon.ico
-    │   └── robots.txt
     ├── nuxt.config.ts
     ├── package-lock.json
     ├── package.json
-    ├── README.md
     └── tsconfig.json
     ```
 
@@ -342,13 +334,9 @@ Let's create the project structure step by step. After each step, we'll show you
     │   └── Book.ts
     ├── utils/
     │   └── instantSearchAdapter.ts
-    ├── public/
-    │   ├── favicon.ico
-    │   └── robots.txt
     ├── nuxt.config.ts
     ├── package-lock.json
     ├── package.json
-    ├── README.md
     └── tsconfig.json
     ```
 

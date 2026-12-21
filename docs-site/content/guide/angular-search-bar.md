@@ -185,8 +185,6 @@ Let's create the project structure step by step. After each step, we'll show you
     ```plaintext
     typesense-angular-search-bar/
     ├── node_modules/
-    ├── public/
-    │   └── favicon.ico
     ├── src/
     │   ├── app/
     │   │   ├── app.component.css
