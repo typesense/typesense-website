@@ -151,15 +151,12 @@ cd typesense-nuxt-search-bar
 Now you need to install these dependencies that will help you with implementing the search functionality. The first command also pins Nuxt, Vue and Vue Router to the versions this guide was tested with, and the second one adds the Node.js type definitions that `nuxt.config.ts` uses for `process.env`:
 
 ```shell
-npm install nuxt@4.7.1 vue@3.5.47 vue-router@5.7.5 typesense@3.3.0 typesense-instantsearch-adapter@3.0.4 vue-instantsearch@4.35.0
+npm install nuxt@4.7.1 vue@3.5.47 vue-router@5.7.5 typesense-instantsearch-adapter@3.0.4 vue-instantsearch@4.35.0
 npm install -D @types/node@20.19.43
 ```
 
 Let's go over these dependencies one by one:
 
-- **typesense**
-  - Official JavaScript client for Typesense.
-  - It isn't required for the UI, but it is needed if you want to interact with the Typesense server from Nuxt.js server routes.
 - [**vue-instantsearch**](https://www.npmjs.com/package/vue-instantsearch?activeTab=readme)
   - A Vue library from Algolia that provides ready-to-use UI components for building search interfaces.
   - Offers components like SearchBox, Hits and others that make displaying search results easy.
@@ -169,6 +166,7 @@ Let's go over these dependencies one by one:
   - This is the key library that acts as a bridge between `vue-instantsearch` and our self-hosted Typesense server.
   - This implements the `InstantSearch.js` adapter that `vue-instantsearch` expects.
   - Translates the `InstantSearch.js` queries to Typesense API calls.
+  - Installs the official Typesense JavaScript client, `typesense`, as its own dependency.
 
 :::tip Note
 This tutorial uses vanilla CSS for styling to keep things simple and framework-agnostic. Check the full source code in the [GitHub repository](https://github.com/typesense/code-samples/tree/master/typesense-nuxt-search-bar). The same goes for the `Heading` component, which only renders the page title and logos. You can copy it from [`components/Heading.vue`](https://github.com/typesense/code-samples/blob/master/typesense-nuxt-search-bar/components/Heading.vue).

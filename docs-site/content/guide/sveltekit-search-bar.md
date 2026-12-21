@@ -147,14 +147,11 @@ Once your project scaffolding is ready, navigate to the project directory and in
 ```shell
 cd typesense-sveltekit-search-app
 npm install
-npm i typesense@3.3.0 typesense-instantsearch-adapter@3.0.4 instantsearch.js@4.125.0
+npm i typesense-instantsearch-adapter@3.0.4 instantsearch.js@4.125.0
 ```
 
 Let's go over these dependencies one by one:
 
-- **typesense**
-  - Official JavaScript client for Typesense.
-  - It isn't required for the UI, but it is needed if you want to interact with the Typesense server programmatically.
 - [**instantsearch.js**](https://www.npmjs.com/package/instantsearch.js)
   - A vanilla JavaScript library from Algolia that provides ready-to-use UI widgets for building search interfaces.
   - Offers widgets like `searchBox`, `hits`, `stats` and others that make displaying search results easy.
@@ -164,6 +161,7 @@ Let's go over these dependencies one by one:
   - This is the key library that acts as a bridge between `instantsearch.js` and our self-hosted Typesense server.
   - This implements the `InstantSearch.js` adapter that `instantsearch.js` expects.
   - Translates the `InstantSearch.js` queries to Typesense API calls.
+  - Installs the official Typesense JavaScript client, `typesense`, as its own dependency.
 
 ## Project Structure
 

@@ -146,14 +146,11 @@ Once your project scaffolding is ready, navigate to the project directory and in
 
 ```shell
 cd typesense-qwik-search
-npm i typesense@3.3.0 typesense-instantsearch-adapter@2.9.0 instantsearch.js@4.125.0 instantsearch.css@8.27.0
+npm i typesense-instantsearch-adapter@2.9.0 instantsearch.js@4.125.0 instantsearch.css@8.27.0
 ```
 
 Let's go over these dependencies one by one:
 
-- **typesense**
-  - Official JavaScript client for Typesense.
-  - It isn't required for the UI, but it is needed if you want to interact with the Typesense server from server-side code.
 - **instantsearch.js**
   - A vanilla JavaScript library from Algolia that provides widgets for building search interfaces.
   - Offers components like searchBox, hits and others that make displaying search results easy.
@@ -163,6 +160,7 @@ Let's go over these dependencies one by one:
   - This is the key library that acts as a bridge between `instantsearch.js` and our self-hosted Typesense server.
   - This implements the `InstantSearch.js` adapter that the library expects.
   - Translates the `InstantSearch.js` queries to Typesense API calls.
+  - Installs the official Typesense JavaScript client, `typesense`, as its own dependency.
 - **instantsearch.css**
   - Pre-built CSS themes for InstantSearch widgets.
   - We'll use the Satellite theme for a clean, modern look.

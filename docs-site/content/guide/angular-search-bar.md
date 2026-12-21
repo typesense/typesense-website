@@ -158,14 +158,11 @@ Once your project scaffolding is ready, navigate into the project directory and 
 
 ```shell
 cd typesense-angular-search-bar
-npm i typesense@3.3.0 typesense-instantsearch-adapter@3.0.4 instantsearch.js@4.125.0 algoliasearch@5.68.0 zone.js@0.15.1
+npm i typesense-instantsearch-adapter@3.0.4 instantsearch.js@4.125.0
 ```
 
 Let's go over these dependencies one by one:
 
-- **typesense**
-  - Official JavaScript client for Typesense.
-  - It isn't required for the UI directly, but `typesense-instantsearch-adapter` depends on it to communicate with your Typesense server.
 - **instantsearch.js**
   - A vanilla JavaScript library from Algolia that provides low-level connectors for building search interfaces.
   - Offers connectors like `connectSearchBox` and `connectHits` that let you wire search logic into any UI framework.
@@ -174,11 +171,7 @@ Let's go over these dependencies one by one:
   - This is the key library that acts as a bridge between `instantsearch.js` and our self-hosted Typesense server.
   - Implements the `InstantSearch.js` search client adapter.
   - Translates the `InstantSearch.js` queries to Typesense API calls.
-- **algoliasearch**
-  - A peer dependency of `instantsearch.js`. The app never sends a request to Algolia, since the adapter replaces the search client.
-- **zone.js**
-  - Angular uses it to run change detection after asynchronous work, like a search response coming back.
-  - The CLI scaffolds `zone.js` 0.16, and we pin 0.15.1 to match the source code. Angular 22 supports both.
+  - Installs the official Typesense JavaScript client, `typesense`, as its own dependency.
 
 :::tip Note
 Unlike React or Vue, there is no official `angular-instantsearch` library maintained for Angular 22. Instead, we use the low-level `instantsearch.js` connectors directly, which gives us full control and works perfectly with Angular's standalone components.
