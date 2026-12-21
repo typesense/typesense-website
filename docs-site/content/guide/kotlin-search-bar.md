@@ -397,7 +397,6 @@ class TypesenseBookRepository(private val client: Client) : BookRepository {
         val searchParameters = SearchParameters()
             .q(query)
             .queryBy("title,authors")
-            .sortBy("average_rating:desc")
 
         val searchResult = client.collections("books").documents().search(searchParameters)
 
@@ -423,7 +422,7 @@ Let's break down what's happening here:
 *   **`SearchParameters`**: This is where we configure our search.
     *   `.q(query)`: The actual search term entered by the user.
     *   `.queryBy("title,authors")`: Tells Typesense which fields to look into.
-    *   `.sortBy("average_rating:desc")`: Ensures our results are sorted by popularity/quality.
+    *   We don't set `sortBy`, so Typesense ranks results by how well they match the query, then by the collection's default sorting field, `ratings_count`.
 *   **Result Mapping**: Typesense returns documents as generic Maps. We map these results to our strongly-typed `Book` domain model to make them easier to work with in the UI. Numbers in those Maps come back as `Integer` or `Double` depending on the value (`publication_year` is always an `Integer`), which is why we read them as `Number` before converting.
 
 ### 4. Create the Search Use Case
