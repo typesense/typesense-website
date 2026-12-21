@@ -148,6 +148,12 @@ Once your project scaffolding is ready, navigate to the project directory:
 cd typesense-next-search-bar
 ```
 
+The scaffold also creates `pages/_app.tsx`, `pages/_document.tsx`, an example API route in `pages/api/` and a `styles/` folder, none of which this project uses. Remove them, otherwise the scaffold's global stylesheet restyles the page (including a dark background in dark mode):
+
+```shell
+rm -rf pages/_app.tsx pages/_document.tsx pages/api styles
+```
+
 Now you need to install these two dependencies that will help you with implementing the search functionality. Use this command to install them:
 
 ```shell
