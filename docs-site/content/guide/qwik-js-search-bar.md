@@ -25,7 +25,7 @@ What sets Typesense apart:
 
 This guide will use [Qwik](https://qwik.dev/), a resumable framework for building instant-loading web applications.
 
-Please ensure you have [Node.js](https://nodejs.org/en) (version `^22.19.0 || >=24.0.0`) and [Docker](https://docs.docker.com/get-docker/) installed on your machine before proceeding. You will need it to run a typesense server locally and load it with some data. This will be used as a backend for this project.
+Please ensure you have [Node.js](https://nodejs.org/en) (version 22.19.0 or later on Node.js 22, or Node.js 24 and later) and [Docker](https://docs.docker.com/get-docker/) installed on your machine before proceeding. You will need it to run a typesense server locally and load it with some data. This will be used as a backend for this project.
 
 This guide will use a Linux environment, but you can adapt the commands to your operating system.
 
@@ -233,6 +233,7 @@ Let's create the project structure step by step. After each step, we'll show you
     │   └── root.tsx
     ├── .env
     ├── .gitignore
+    ├── package-lock.json
     ├── package.json
     ├── tsconfig.json
     └── vite.config.ts
@@ -342,12 +343,17 @@ Let's create the project structure step by step. After each step, we'll show you
     │   └── root.tsx
     ├── .env
     ├── .gitignore
+    ├── package-lock.json
     ├── package.json
     ├── tsconfig.json
     └── vite.config.ts
     ```
 
 7. Let's create the `BookCard` component. Add this to `src/components/BookCard.tsx`:
+
+    :::tip Note
+    This walkthrough will not include styling since it's not the intent of this guide. The components below use [Tailwind CSS](https://tailwindcss.com/) classes, so the search works as soon as you're done, but the results will look unstyled until you set up Tailwind CSS the way the source code does: it adds the `@tailwindcss/vite` plugin in [`vite.config.ts`](https://github.com/typesense/code-samples/blob/master/typesense-qwik-js-search/vite.config.ts) and imports Tailwind CSS and the Satellite theme in [`src/global.css`](https://github.com/typesense/code-samples/blob/master/typesense-qwik-js-search/src/global.css). We've also left out the `Heading` component, which only renders the page title and logos. You can copy [`Heading.tsx`](https://github.com/typesense/code-samples/blob/master/typesense-qwik-js-search/src/components/Heading.tsx) and [`icons.tsx`](https://github.com/typesense/code-samples/blob/master/typesense-qwik-js-search/src/components/icons.tsx) into `src/components/`.
+    :::
 
     ```typescript
     import { component$, useSignal } from "@builder.io/qwik";
@@ -391,8 +397,8 @@ Let's create the project structure step by step. After each step, we'll show you
               </div>
             )}
           </div>
-          <div class="flex-1 flex flex-col">
-            <h3 class="text-xl font-semibold text-gray-900 mb-2 line-clamp-2">
+          <div class="flex-1 min-w-0 flex flex-col">
+            <h3 class="text-xl font-semibold text-gray-900 mb-2 line-clamp-2 wrap-anywhere">
               {title}
             </h3>
             <p class="text-gray-600 mb-1 text-sm">
@@ -403,14 +409,14 @@ Let's create the project structure step by step. After each step, we'll show you
                 Published: {publication_year}
               </p>
             )}
-            <div class="mt-auto pt-2 flex items-center">
+            <div class="mt-auto pt-2 flex flex-col items-start gap-1">
               {hasRating ? (
                 <>
                   <div class="text-amber-500 text-lg leading-none">
                     {"★".repeat(starCount)}
                     {"☆".repeat(5 - starCount)}
                   </div>
-                  <span class="ml-2 text-xs text-gray-600">
+                  <span class="text-xs text-gray-600">
                     {typeof average_rating === "number"
                       ? average_rating.toFixed(1)
                       : "0.0"}{" "}
@@ -468,10 +474,6 @@ Let's create the project structure step by step. After each step, we'll show you
     ```
 
     This component renders a grid of book cards and handles empty states based on whether a search has been performed.
-
-    :::tip Note
-    This walkthrough focuses on the search functionality. For styling, you can grab the complete CSS from the [source code](https://github.com/typesense/code-samples/tree/master/typesense-qwik-js-search). We've also left out the `Heading` component, which only renders the page title and logos. You can copy [`Heading.tsx`](https://github.com/typesense/code-samples/blob/master/typesense-qwik-js-search/src/components/Heading.tsx) and [`icons.tsx`](https://github.com/typesense/code-samples/blob/master/typesense-qwik-js-search/src/components/icons.tsx) into `src/components/`.
-    :::
 
 9. Finally, update your `src/routes/index.tsx` to integrate InstantSearch:
 
@@ -562,7 +564,7 @@ Let's create the project structure step by step. After each step, we'll show you
       });
 
       return (
-        <div class="min-h-screen bg-gray-50 py-8 px-4" ref={containerRef}>
+        <div class="min-h-screen bg-gray-50 py-8 px-4 overflow-x-clip" ref={containerRef}>
           <div class="max-w-7xl mx-auto">
             <Heading />
             <div class="max-w-3xl mx-auto mb-8">
@@ -595,11 +597,11 @@ Let's create the project structure step by step. After each step, we'll show you
 
 10. Run the application:
 
-     ```bash
-     npm run dev
-     ```
+    ```bash
+    npm run dev
+    ```
 
-   This will start the development server. Open [http://localhost:5173](http://localhost:5173) in your browser and you should see the search interface with the book search results.
+    This will start the development server. Open [http://localhost:5173](http://localhost:5173) in your browser and you should see the search interface with the book search results.
 
 You've successfully built a search interface with Qwik and Typesense!
 
