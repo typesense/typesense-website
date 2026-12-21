@@ -529,15 +529,18 @@ Let's create the project structure step by step. After each step, we'll show you
 
     ```typescript
     import { InstantSearch } from "react-instantsearch";
+    import { Inter } from "next/font/google";
     import { typesenseInstantSearchAdapter } from "../lib/instantSearchAdapter";
     import { SearchBar } from "../components/SearchBar";
     import { BookList } from "../components/BookList";
     import Head from "next/head";
     import Heading from "../components/Heading";
 
+    const inter = Inter({ subsets: ["latin"] });
+
     export default function Home() {
       return (
-        <div className="min-h-screen bg-gray-50 py-8 px-4">
+        <div className={inter.className}>
           <Head>
             <title>Next.js Search Bar</title>
             <link rel="icon" type="image/png" href="/favicon.png" />
@@ -547,22 +550,20 @@ Let's create the project structure step by step. After each step, we'll show you
             />
           </Head>
 
-          <div className="max-w-7xl mx-auto">
-            <InstantSearch
-              searchClient={typesenseInstantSearchAdapter.searchClient}
-              indexName={process.env.NEXT_PUBLIC_TYPESENSE_INDEX || "books"}
-            >
-              <Heading />
-              <SearchBar />
-              <BookList />
-            </InstantSearch>
-          </div>
+          <InstantSearch
+            searchClient={typesenseInstantSearchAdapter.searchClient}
+            indexName={process.env.NEXT_PUBLIC_TYPESENSE_INDEX || "books"}
+          >
+            <Heading />
+            <SearchBar />
+            <BookList />
+          </InstantSearch>
         </div>
       );
     }
     ```
 
-    This is the main page that brings together all the required components. Notice that our `SearchBar` and `BookList` component are direct descendants of the `InstantSearch` component so that they have access to the `InstantSearch` context and vice-versa. Also notice that we pass the `typesenseInstantSearchAdapter` that we created in the lib directory as the `searchClient` to the `InstantSearch` component.
+    This is the main page that brings together all the required components. It loads the Inter font with `next/font/google`, which downloads the font at build time and serves it from your own app, and applies it to the whole page through `inter.className`. Notice that our `SearchBar` and `BookList` component are direct descendants of the `InstantSearch` component so that they have access to the `InstantSearch` context and vice-versa. Also notice that we pass the `typesenseInstantSearchAdapter` that we created in the lib directory as the `searchClient` to the `InstantSearch` component.
 
     The page links to `/favicon.png`, which the scaffold doesn't include. Download it from the source code into `public/`:
 
