@@ -54,11 +54,12 @@ Run Typesense locally using Docker:
 mkdir typesense-data
 
 # Start Typesense
+export TYPESENSE_API_KEY=xyz
 docker run -d -p 8108:8108 \
   -v "$(pwd)"/typesense-data:/data \
   typesense/typesense:{{ $site.themeConfig.typesenseLatestVersion }} \
   --data-dir /data \
-  --api-key=xyz \
+  --api-key=$TYPESENSE_API_KEY \
   --enable-cors
 ```
 
