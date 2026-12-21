@@ -153,7 +153,10 @@ Now you need to install these two dependencies that will help you with implement
 
 ```shell
 npm i typesense-instantsearch-adapter@2.9.0 instantsearch.js@4.125.0
+npm i astro@5.18.2
 ```
+
+The second command pins Astro to the versions this guide was tested with.
 
 Let's go over these dependencies one by one:
 

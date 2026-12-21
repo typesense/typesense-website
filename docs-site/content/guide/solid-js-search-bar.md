@@ -147,8 +147,11 @@ Once your project scaffolding is ready, navigate to the project directory and in
 ```shell
 cd typesense-solid-js-search
 npm install
-npm i typesense-instantsearch-adapter@2.9.0 instantsearch.js@4.125.0
+npm i typesense-instantsearch-adapter@2.9.0 instantsearch.js@4.125.0 solid-js@1.9.21
+npm i -D vite@7.3.8 vite-plugin-solid@2.11.17
 ```
+
+The `solid-js`, `vite` and `vite-plugin-solid` versions pins Solid.js and Vite to the versions this guide was tested with.
 
 Let's go over these dependencies one by one:
 

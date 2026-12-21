@@ -159,7 +159,11 @@ Once your project scaffolding is ready, navigate into the project directory and 
 ```shell
 cd typesense-angular-search-bar
 npm i typesense-instantsearch-adapter@3.0.4 instantsearch.js@4.125.0
+npm i @angular/common@22.3.4 @angular/compiler@22.3.4 @angular/core@22.3.4 @angular/forms@22.3.4 @angular/platform-browser@22.3.4 @angular/router@22.3.4
+npm i -D @angular/compiler-cli@22.3.4
 ```
+
+The last two commands pins Angular to the versions this guide was tested with.
 
 Let's go over these dependencies one by one:
 

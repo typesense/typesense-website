@@ -147,7 +147,10 @@ Once your project scaffolding is ready, navigate to the project directory and in
 ```shell
 cd typesense-qwik-search
 npm i typesense-instantsearch-adapter@2.9.0 instantsearch.js@4.125.0 instantsearch.css@8.27.0
+npm i -D @builder.io/qwik@1.20.5 @builder.io/qwik-city@1.20.5
 ```
+
+The second command pins Qwik and Qwik City to the versions this guide was tested with.
 
 Let's go over these dependencies one by one:
 

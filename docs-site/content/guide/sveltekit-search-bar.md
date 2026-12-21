@@ -148,7 +148,10 @@ Once your project scaffolding is ready, navigate to the project directory and in
 cd typesense-sveltekit-search-app
 npm install
 npm i typesense-instantsearch-adapter@3.0.4 instantsearch.js@4.125.0
+npm i -D @sveltejs/kit@2.70.4 svelte@5.61.1 @sveltejs/vite-plugin-svelte@7.3.3 vite@8.4.4
 ```
+
+The second command pins SvelteKit, Svelte and Vite to the versions this guide was tested with.
 
 Let's go over these dependencies one by one:
 
