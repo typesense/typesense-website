@@ -116,16 +116,37 @@ cd typesense-node-sequelize-search-app
 npm init -y
 
 # Install production dependencies
-npm install express sequelize pg pg-hstore typesense dotenv cors node-cron
+npm install express@4.22.3 sequelize@6.37.8 pg@8.23.1 pg-hstore@2.3.4 typesense@1.8.2 dotenv@16.6.1 cors@2.8.6 node-cron@3.0.3
 
 # Install development dependencies
-npm install -D typescript @types/node @types/express @types/cors @types/node-cron tsx
+npm install -D typescript@5.9.3 @types/node@20.19.43 @types/express@4.17.25 @types/cors@2.8.19 @types/node-cron@3.0.11 ts-node-dev@2.0.0
 ```
 
-Initialize TypeScript:
+Create a `tsconfig.json` file in the project root:
 
-```bash
-npx tsc --init
+```json
+{
+  "compilerOptions": {
+    "target": "es2022",
+    "module": "commonjs",
+    "rootDir": "./src",
+    "outDir": "./dist",
+    "esModuleInterop": true,
+    "forceConsistentCasingInFileNames": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "resolveJsonModule": true
+  },
+  "include": ["src/**/*"]
+}
+```
+
+Then add a `dev` script to the `scripts` section of `package.json`. We'll use it to start the server later on:
+
+```json
+"scripts": {
+  "dev": "ts-node-dev --respawn --transpile-only src/server.ts"
+}
 ```
 
 What each dependency does:
@@ -167,22 +188,21 @@ typesense-node-sequelize-search-app/
 Add this to `.env`:
 
 ```bash
-# Server
+# Server Configuration
 PORT=3000
 
-# Typesense
+# Database Configuration
+DB_HOST=localhost
+DB_USER=postgres
+DB_PASSWORD=password
+DB_NAME=typesense_books
+DB_PORT=5432
+
+# Typesense Configuration
 TYPESENSE_HOST=localhost
 TYPESENSE_PORT=8108
 TYPESENSE_PROTOCOL=http
 TYPESENSE_API_KEY=xyz
-TYPESENSE_COLLECTION=books
-
-# PostgreSQL
-DB_HOST=localhost
-DB_PORT=5432
-DB_USER=postgres
-DB_PASSWORD=password
-DB_NAME=typesense_books
 ```
 
 Create `src/config/env.ts` to safely parse and export these environment variables:
@@ -584,7 +604,7 @@ export function getSyncStatus() {
 
 ## Step 10: Build the CRUD API with real-time sync
 
-Add this to `src/routes/books.ts`. Each write syncs to Typesense **asynchronously** so the HTTP response returns immediately:
+Add this to `src/routes/books.ts`. Each write syncs the book to Typesense before it sends the HTTP response:
 
 ```typescript
 import { Router, type Request, type Response } from 'express';
@@ -847,19 +867,23 @@ npm run dev
 Expected startup output:
 
 ```plaintext
-PostgreSQL connected and synced.
-Collection 'books' not found. Creating...
-Collection 'books' created successfully.
-Running initial full sync...
-Starting sync since 1970-01-01T00:00:00.000Z
-Imported batch 1 (0 books)
-Background sync worker scheduled (every 60 seconds)
-Server listening on port 3000
+Connecting to PostgreSQL database...
+Database connected and models synced.
+Initializing Typesense...
+Creating collection books...
+Collection books created successfully.
+Running startup sync...
+Running full sync...
+Full sync completed.
+Starting background periodic sync worker (every 60s)...
+Server is running on http://localhost:3000
 ```
+
+Since `src/config/database.ts` sets `logging: console.log`, you'll also see an `Executing (default): ...` line with the SQL for every query Sequelize runs, including the `CREATE TABLE` that `sequelize.sync()` runs on the first start.
 
 ## Testing the API
 
-**Create a book** - syncs to Typesense in the background:
+**Create a book** - syncs to Typesense immediately:
 
 ```bash
 curl -X POST http://localhost:3000/books \
@@ -892,9 +916,7 @@ Response:
 ```json
 {
   "message": "Sync completed",
-  "newSyncTime": "2026-02-25T11:30:39.000Z",
-  "syncedAt": "2026-02-25T11:30:39.000Z",
-  "deletedBooks": 0
+  "syncedAt": "2026-02-25T11:30:39.000Z"
 }
 ```
 
@@ -909,18 +931,21 @@ Response:
 ```json
 {
   "lastSyncTime": "2026-02-25T11:30:39.000Z",
-  "syncWorkerRunning": true
+  "syncWorkerRunning": false
 }
 ```
+
+`syncWorkerRunning` is only `true` while a background sync is in progress.
 
 **Example paginated sync log** (10,000 records, 10 pages of 1,000):
 
 ```plaintext
-Starting sync since 2026-02-25T11:30:39.000Z
-Imported batch 1 (1000 books)
-Imported batch 2 (1000 books)
+Running full sync...
+Full sync: Processed 1000 books.
+Full sync: Processed 2000 books.
 ...
-Imported batch 10 (1000 books)
+Full sync: Processed 10000 books.
+Full sync completed.
 ```
 
 ## How the sync strategies work together
