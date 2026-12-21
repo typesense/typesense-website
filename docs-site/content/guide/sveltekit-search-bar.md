@@ -25,7 +25,7 @@ Why developers choose Typesense:
 
 This guide will use [SvelteKit](https://svelte.dev/docs/kit), a framework for rapidly developing robust, performant web applications using Svelte.
 
-Please ensure you have [Node.js](https://nodejs.org/en) (version `^22.22.2 || ^24.15.0 || >=26.0.0`) and [Docker](https://docs.docker.com/get-docker/) installed on your machine before proceeding. You will need it to run a typesense server locally and load it with some data. This will be used as a backend for this project.
+Please ensure you have [Node.js](https://nodejs.org/en) (version 22.22.2 or later on Node.js 22, 24.15.0 or later on Node.js 24, or Node.js 26 and later) and [Docker](https://docs.docker.com/get-docker/) installed on your machine before proceeding. You will need it to run a typesense server locally and load it with some data. This will be used as a backend for this project.
 
 This guide will use a Linux environment, but you can adapt the commands to your operating system.
 
@@ -209,7 +209,7 @@ Let's create the project structure step by step. After each step, we'll show you
 
    export const typesenseInstantSearchAdapter = new TypesenseInstantsearchAdapter({
    	server: {
-       apiKey: PUBLIC_TYPESENSE_API_KEY || 'xyz',
+   		apiKey: PUBLIC_TYPESENSE_API_KEY || 'xyz',
    		nodes: [
    			{
    				host: PUBLIC_TYPESENSE_HOST || 'localhost',
@@ -375,11 +375,11 @@ Let's create the project structure step by step. After each step, we'll show you
 
    ```html
    <script lang="ts">
-     import type { SearchService } from '../searchService.svelte';
+   	import type { SearchService } from '../searchService.svelte';
 
-     interface Props {
-       searchService: Pick<SearchService, 'query' | 'refine'>;
-     }
+   	interface Props {
+   		searchService: Pick<SearchService, 'query' | 'refine'>;
+   	}
 
    	let { searchService }: Props = $props();
 
@@ -421,11 +421,11 @@ Let's create the project structure step by step. After each step, we'll show you
    ```html
    <script lang="ts">
    	import type { SearchService } from '../searchService.svelte';
-     import BookCard from './BookCard.svelte';
+   	import BookCard from './BookCard.svelte';
 
-     interface Props {
-       searchService: Pick<SearchService, 'hits' | 'loading' | 'hasSearched' | 'nbHits'>;
-     }
+   	interface Props {
+   		searchService: Pick<SearchService, 'hits' | 'loading' | 'hasSearched' | 'nbHits'>;
+   	}
 
    	let { searchService }: Props = $props();
 
@@ -477,11 +477,11 @@ Let's create the project structure step by step. After each step, we'll show you
    </script>
 
    <div class="bookCard">
-     {#if book.image_url}
-       <div class="bookImageContainer">
-         <img src={book.image_url} alt={`Cover of ${book.title}`} class="bookImage" />
-       </div>
-     {/if}
+   	{#if book.image_url}
+   		<div class="bookImageContainer">
+   			<img src={book.image_url} alt={`Cover of ${book.title}`} class="bookImage" />
+   		</div>
+   	{/if}
    	<div class="bookInfo">
    		<h3 class="bookTitle">{book.title}</h3>
    		<p class="bookAuthor">{book.authors?.join(', ') || 'Unknown Author'}</p>
@@ -506,14 +506,14 @@ Let's create the project structure step by step. After each step, we'll show you
 
    ```typescript
    export type Book = {
-     id: string;
-     title: string;
-     authors: string[];
-     publication_year: number;
-     average_rating: number;
-     image_url: string;
-     ratings_count: number;
-     objectID?: string;
+   	id: string;
+   	title: string;
+   	authors: string[];
+   	publication_year: number;
+   	average_rating: number;
+   	image_url: string;
+   	ratings_count: number;
+   	objectID?: string;
    };
    ```
 
@@ -542,37 +542,34 @@ Let's create the project structure step by step. After each step, we'll show you
 
     ```html
     <script lang="ts">
-      import { onMount, onDestroy } from 'svelte';
-      import { SearchService } from '$lib/searchService.svelte';
-      import Heading from '$lib/components/Heading.svelte';
-      import SearchBar from '$lib/components/SearchBar.svelte';
-      import BookList from '$lib/components/BookList.svelte';
+    	import { onMount, onDestroy } from 'svelte';
+    	import { SearchService } from '$lib/searchService.svelte';
+    	import Heading from '$lib/components/Heading.svelte';
+    	import SearchBar from '$lib/components/SearchBar.svelte';
+    	import BookList from '$lib/components/BookList.svelte';
 
-      const searchService = new SearchService();
+    	const searchService = new SearchService();
 
-      onMount(() => {
-        searchService.start();
-      });
+    	onMount(() => {
+    		searchService.start();
+    	});
 
-      onDestroy(() => {
-        searchService.destroy();
-      });
+    	onDestroy(() => {
+    		searchService.destroy();
+    	});
     </script>
 
     <svelte:head>
-      <title>SvelteKit Search Bar</title>
-      <meta
-        name="description"
-        content="Search through our collection of books"
-      />
+    	<title>SvelteKit Search Bar</title>
+    	<meta name="description" content="Search through our collection of books" />
     </svelte:head>
 
-    <div class="min-h-screen bg-gray-50 py-8 px-4">
-      <div class="max-w-7xl mx-auto">
-        <Heading />
-        <SearchBar {searchService} />
-        <BookList {searchService} />
-      </div>
+    <div class="min-h-screen bg-gray-50 px-4 py-8">
+    	<div class="mx-auto max-w-7xl">
+    		<Heading />
+    		<SearchBar {searchService} />
+    		<BookList {searchService} />
+    	</div>
     </div>
     ```
 
