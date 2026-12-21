@@ -685,7 +685,7 @@ Now replace the contents of `app/src/main/res/layout/activity_main.xml` with a t
         android:hint="Search books..."
         android:textColorHint="@color/text_secondary"
         android:imeOptions="actionSearch"
-        android:inputType="text"
+        android:inputType="text|textNoSuggestions"
         android:paddingHorizontal="16dp"
         android:paddingVertical="14dp"
         android:textColor="@color/text_primary"
