@@ -141,7 +141,7 @@ npm create vite@8.3.0 typesense-solid-js-search -- --template solid-ts --no-inte
 
 This will scaffold a new Solid.js project with TypeScript support.
 
-Once your project scaffolding is ready, navigate to the project directory and install these three dependencies that will help you with implementing the search functionality:
+Once your project scaffolding is ready, navigate to the project directory and install these two dependencies that will help you with implementing the search functionality:
 
 ```shell
 cd typesense-solid-js-search

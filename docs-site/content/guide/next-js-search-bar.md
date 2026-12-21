@@ -147,7 +147,7 @@ Once your project scaffolding is ready, navigate to the project directory:
 cd typesense-next-search-bar
 ```
 
-Now you need to install these three dependencies that will help you with implementing the search functionality. Use this command to install them:
+Now you need to install these two dependencies that will help you with implementing the search functionality. Use this command to install them:
 
 ```shell
 npm i typesense-instantsearch-adapter@2.9.0 react-instantsearch@7.57.0

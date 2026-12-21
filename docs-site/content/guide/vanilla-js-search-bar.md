@@ -142,7 +142,7 @@ npm create vite@8.3.0 typesense-vanilla-js-search -- --template vanilla --no-int
 
 This will scaffold a new vanilla JavaScript project with Vite.
 
-Once your project scaffolding is ready, navigate to the project directory and install these three dependencies that will help you with implementing the search functionality:
+Once your project scaffolding is ready, navigate to the project directory and install these two dependencies that will help you with implementing the search functionality:
 
 ```shell
 cd typesense-vanilla-js-search

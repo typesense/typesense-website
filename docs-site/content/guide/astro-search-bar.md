@@ -148,7 +148,7 @@ Once your project scaffolding is ready, navigate to the project directory:
 cd typesense-astro-search
 ```
 
-Now you need to install these three dependencies that will help you with implementing the search functionality. Use this command to install them:
+Now you need to install these two dependencies that will help you with implementing the search functionality. Use this command to install them:
 
 ```shell
 npm i typesense-instantsearch-adapter@2.9.0 instantsearch.js@4.125.0

@@ -141,7 +141,7 @@ npx sv@0.17.1 create --template minimal --types ts --no-add-ons --install npm ty
 
 This creates a project from the minimal SvelteKit template with TypeScript support.
 
-Once your project scaffolding is ready, navigate to the project directory and install these three dependencies that will help you with implementing the search functionality:
+Once your project scaffolding is ready, navigate to the project directory and install these two dependencies that will help you with implementing the search functionality:
 
 ```shell
 cd typesense-sveltekit-search-app
