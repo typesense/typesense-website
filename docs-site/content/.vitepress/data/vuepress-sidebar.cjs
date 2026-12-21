@@ -121,7 +121,7 @@ module.exports = {
         ['/guide/node-drizzle-search-api', 'Search API in Node.js (Drizzle)'],
         ['/guide/deno-hono-search-api', 'Search API in Deno (Hono)'],
         ['/guide/spring-boot-search-api', 'Search API in Spring Boot'],
-        ['/guide/qwik-js-search-bar', 'Search Bar in Qwik.js'],
+        ['/guide/qwik-js-search-bar', 'Search Bar in Qwik'],
         ['/guide/langchain-ai-search', 'AI Search with LangChain & Chainlit'],
       ],
     },
