@@ -172,8 +172,6 @@ Let's create the project structure step by step. After each step, we'll show you
    typesense-sveltekit-search-app/
    ├── node_modules/
    ├── src/
-   │   ├── lib/
-   │   │   └── index.ts
    │   ├── routes/
    │   │   ├── +layout.svelte
    │   │   └── +page.svelte
@@ -352,7 +350,6 @@ Let's create the project structure step by step. After each step, we'll show you
    │   │   │   ├── Heading.svelte
    │   │   │   ├── SearchBar.svelte
    │   │   │   └── SvelteLogo.svelte
-   │   │   ├── index.ts
    │   │   ├── instantSearchAdapter.ts
    │   │   ├── searchService.svelte.ts
    │   │   └── types.ts

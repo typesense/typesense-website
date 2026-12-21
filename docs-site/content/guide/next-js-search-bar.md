@@ -174,15 +174,9 @@ Let's create the project structure step by step. After each step, we'll show you
 
     ```
     typesense-next-search-bar/
-    ├── .next/
     ├── node_modules/
     ├── pages/
-    │   ├── _app.tsx
-    │   ├── _document.tsx
     │   └── index.tsx
-    ├── styles/
-    │   ├── globals.css
-    │   └── Home.module.css
     ├── .gitignore
     ├── next-env.d.ts
     ├── next.config.ts
@@ -256,12 +250,7 @@ Let's create the project structure step by step. After each step, we'll show you
     ├── lib/
     │   └── instantSearchAdapter.ts
     ├── pages/
-    │   ├── _app.tsx
-    │   ├── _document.tsx
     │   └── index.tsx
-    ├── styles/
-    │   ├── globals.css
-    │   └── Home.module.css
     ├── .gitignore
     ├── next-env.d.ts
     ├── next.config.ts
@@ -324,12 +313,7 @@ Let's create the project structure step by step. After each step, we'll show you
     ├── lib/
     │   └── instantSearchAdapter.ts
     ├── pages/
-    │   ├── _app.tsx
-    │   ├── _document.tsx
     │   └── index.tsx
-    ├── styles/
-    │   ├── globals.css
-    │   └── Home.module.css
     ├── .gitignore
     ├── next-env.d.ts
     ├── next.config.ts
@@ -528,14 +512,9 @@ Let's create the project structure step by step. After each step, we'll show you
     ├── lib/
     │   └── instantSearchAdapter.ts
     ├── pages/
-    │   ├── _app.tsx
-    │   ├── _document.tsx
     │   └── index.tsx
     ├── public/
     │   └── favicon.png
-    ├── styles/
-    │   ├── globals.css
-    │   └── Home.module.css
     ├── types/
     │   └── Book.ts
     ├── .gitignore
