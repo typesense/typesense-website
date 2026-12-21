@@ -31,7 +31,7 @@ This guide will use [React Native](https://reactnative.dev/) with [Expo](https:/
 
 Please ensure you have the following installed on your machine before proceeding:
 
-- [Node.js](https://nodejs.org/en) (version 18 or higher)
+- [Node.js](https://nodejs.org/en) (version 22 or higher)
 - [Docker](https://docs.docker.com/get-docker/) - You will need it to run a Typesense server locally and load it with some data
 - [Expo Go](https://expo.dev/go) app on your mobile device, or an iOS/Android simulator/emulator (this guide assumes you'll use an emulator)
 - Basic knowledge of React Native and TypeScript
@@ -146,17 +146,17 @@ Now you're ready to actually build the application.
 Create a new Expo project using this command:
 
 ```shell
-npx create-expo-app@latest typesense-react-native-search-bar --template blank-typescript
+npx create-expo-app@3.5.3 typesense-react-native-search-bar --template blank-typescript@sdk-54
 ```
 
-This will scaffold a new React Native project with TypeScript support using Expo.
+This will scaffold a new React Native project with TypeScript support using Expo SDK 54.
 
 Once your project scaffolding is ready, navigate to the project directory and install the required dependencies:
 
 ```shell
 cd typesense-react-native-search-bar
 npm install
-npm i react-instantsearch-core typesense-instantsearch-adapter
+npm i react-instantsearch-core@7.57.0 typesense-instantsearch-adapter@2.9.0 react-native-safe-area-context@5.6.2 react-native-svg@15.12.1
 ```
 
 Let's go over the key dependencies:
@@ -182,8 +182,10 @@ Let's create the project structure step by step. After each step, we'll show you
    │   ├── favicon.png
    │   ├── icon.png
    │   └── splash-icon.png
+   ├── .gitignore
    ├── App.tsx
    ├── app.json
+   ├── index.ts
    ├── package-lock.json
    ├── package.json
    └── tsconfig.json
@@ -207,8 +209,10 @@ Let's create the project structure step by step. After each step, we'll show you
    ├── components/
    ├── types/
    ├── utils/
+   ├── .gitignore
    ├── App.tsx
    ├── app.json
+   ├── index.ts
    ├── package-lock.json
    ├── package.json
    └── tsconfig.json
@@ -269,8 +273,10 @@ Let's create the project structure step by step. After each step, we'll show you
    │   └── Book.ts
    ├── utils/
    ├── .env
+   ├── .gitignore
    ├── App.tsx
    ├── app.json
+   ├── index.ts
    ├── package.json
    └── tsconfig.json
    ```
@@ -313,6 +319,7 @@ Let's create the project structure step by step. After each step, we'll show you
    touch components/SearchInput.tsx
    touch components/BookCard.tsx
    touch components/BookList.tsx
+   touch components/Heading.tsx
    ```
 
    Your project structure should now look like this:
@@ -323,14 +330,17 @@ Let's create the project structure step by step. After each step, we'll show you
    ├── components/
    │   ├── BookCard.tsx
    │   ├── BookList.tsx
+   │   ├── Heading.tsx
    │   └── SearchInput.tsx
    ├── types/
    │   └── Book.ts
    ├── utils/
    │   └── typesense.ts
    ├── .env
+   ├── .gitignore
    ├── App.tsx
    ├── app.json
+   ├── index.ts
    ├── package.json
    └── tsconfig.json
    ```
@@ -448,11 +458,11 @@ Let's create the project structure step by step. After each step, we'll show you
     import { Book } from "../types/Book";
 
     export const BookList = () => {
-      const { hits } = useHits<Book>();
+      const { items } = useHits<Book>();
 
       return (
         <>
-          {hits.map((book) => (
+          {items.map((book) => (
             <BookCard key={book.id} book={book} />
           ))}
         </>
@@ -460,9 +470,103 @@ Let's create the project structure step by step. After each step, we'll show you
     };
     ```
 
-    This component uses the `useHits` hook from `react-instantsearch-core` to automatically receive search results from Typesense. The hook provides the `hits` array which updates in real-time as the user types in the search box.
+    This component uses the `useHits` hook from `react-instantsearch-core` to automatically receive search results from Typesense. The hook provides the `items` array which updates in real-time as the user types in the search box.
 
-10. Finally, update your `App.tsx` to bring everything together:
+10. Create the `Heading` component in `components/Heading.tsx`:
+
+    ```typescript
+    import React from "react";
+    import { Text, StyleSheet, View, Linking } from "react-native";
+    import Svg, { Circle, G, Ellipse } from "react-native-svg";
+
+    export const Heading = () => {
+      return (
+        <View style={styles.container}>
+          <Text style={styles.title}>Book Search</Text>
+          <View style={styles.poweredBy}>
+            <Text style={styles.poweredByText}>powered by </Text>
+            <Text
+              style={styles.typesenseLink}
+              onPress={() => Linking.openURL("https://typesense.org/")}
+            >
+              type<Text style={styles.typesenseBold}>sense</Text>
+            </Text>
+            <Text style={styles.poweredByText}> & </Text>
+            <ReactNativeLogo size={20} color="#61DAFB" />
+          </View>
+        </View>
+      );
+    };
+
+    function ReactNativeLogo({ size = 120, color = "#61DAFB" }) {
+      return (
+        <Svg
+          width={size}
+          height={size}
+          viewBox="-11.5 -10.23174 23 20.46348"
+          style={styles.logo}
+        >
+          <Circle cx="0" cy="0" r="2.05" fill={color} />
+          <G fill="none" stroke={color} strokeWidth="1">
+            <Ellipse rx="11" ry="4.2" />
+            <Ellipse rx="11" ry="4.2" transform="rotate(60)" />
+            <Ellipse rx="11" ry="4.2" transform="rotate(120)" />
+          </G>
+        </Svg>
+      );
+    }
+
+    const styles = StyleSheet.create({
+      container: {
+        alignItems: "center",
+        justifyContent: "center",
+        paddingVertical: 20,
+        paddingHorizontal: 20,
+      },
+      title: {
+        fontSize: 40,
+        fontWeight: "800",
+        color: "#FFFFFF",
+        marginBottom: 12,
+        letterSpacing: 0.5,
+        textShadowColor: "rgba(0, 0, 0, 0.3)",
+        textShadowOffset: { width: 0, height: 2 },
+        textShadowRadius: 4,
+      },
+      poweredBy: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        paddingHorizontal: 16,
+        paddingVertical: 8,
+        backgroundColor: "rgba(255, 255, 255, 0.05)",
+        borderRadius: 20,
+        borderWidth: 1,
+        borderColor: "rgba(255, 255, 255, 0.1)",
+      },
+      poweredByText: {
+        fontSize: 14,
+        color: "#AAA",
+        fontWeight: "400",
+        marginRight: 4,
+      },
+      typesenseLink: {
+        fontSize: 14,
+        color: "#FF6B9D",
+        fontWeight: "600",
+        marginRight: 4,
+      },
+      typesenseBold: {
+        fontWeight: "800",
+      },
+      logo: {
+        marginLeft: 4,
+        marginTop: -2,
+      },
+    });
+    ```
+
+11. Finally, update your `App.tsx` to bring everything together:
 
     ```typescript
     import { StatusBar } from "expo-status-bar";
@@ -520,7 +624,7 @@ Let's create the project structure step by step. After each step, we'll show you
 
     This main component wraps the app with the `InstantSearch` provider, which connects all the search components to Typesense. The `searchClient` from our utility file and the `indexName` ("books") are passed to the provider. The `SafeAreaProvider` ensures the app respects device-specific safe areas like notches and home indicators.
 
-11. Your final project structure should look like this:
+12. Your final project structure should look like this:
 
     ```plaintext
     typesense-react-native-search-bar/
@@ -532,19 +636,22 @@ Let's create the project structure step by step. After each step, we'll show you
     ├── components/
     │   ├── BookCard.tsx
     │   ├── BookList.tsx
+    │   ├── Heading.tsx
     │   └── SearchInput.tsx
     ├── types/
     │   └── Book.ts
     ├── utils/
     │   └── typesense.ts
     ├── .env
+    ├── .gitignore
     ├── App.tsx
     ├── app.json
+    ├── index.ts
     ├── package.json
     └── tsconfig.json
     ```
 
-12. Run the application:
+13. Run the application:
 
     ```bash
     npx expo start
