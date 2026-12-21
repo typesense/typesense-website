@@ -292,7 +292,7 @@ def main():
     print("Loading TMDB CSV files...")
     movies_path = "data/tmdb_5000_movies.csv"
     credits_path = "data/tmdb_5000_credits.csv"
-    
+
     if not os.path.exists(movies_path) or not os.path.exists(credits_path):
         print("Error: CSV files not found in data/ folder!")
         return
@@ -314,7 +314,7 @@ def main():
     df['cast'] = df['cast'].apply(parse_cast)
     df['director'] = df['crew'].apply(parse_director)
     df['release_year'] = df['release_date'].apply(parse_year)
-    
+
     # Fill missing values
     df['overview'] = df['overview'].fillna("")
     df['title'] = df['title'].fillna("")
@@ -351,12 +351,12 @@ def main():
     print("Generating embeddings and seeding collection...")
     documents = []
     total_movies = len(df)
-    
+
     for i, row in df.iterrows():
         # Build text string to represent the movie semantically
         genres_str = ", ".join(row['genres']) if row['genres'] else ""
         cast_str = ", ".join(row['cast']) if row['cast'] else ""
-        
+
         texts = []
         texts.append(f"Title: {row['title']}")
         if row['overview']:
@@ -367,9 +367,9 @@ def main():
             texts.append(f"Cast: {cast_str}")
         if row['director']:
             texts.append(f"Director: {row['director']}")
-            
+
         doc_text = ". ".join(texts) + "."
-        
+
         # Prepare Typesense document
         doc = {
             'id': str(row['id']),
@@ -379,10 +379,10 @@ def main():
             'cast': list(row['cast']),
             'director': str(row['director'])
         }
-        
+
         if row['release_year'] is not None and not pd.isna(row['release_year']):
             doc['release_year'] = int(row['release_year'])
-            
+
         # We store the text to encode along with doc to batch encode them
         documents.append((doc, doc_text))
 
@@ -392,14 +392,14 @@ def main():
         batch = documents[idx:idx + batch_size]
         batch_docs = [item[0] for item in batch]
         batch_texts = [item[1] for item in batch]
-        
+
         # Encode the texts
         embeddings = model.encode(batch_texts, normalize_embeddings=True)
-        
+
         # Add embeddings to documents
         for doc, emb in zip(batch_docs, embeddings):
             doc['embedding'] = emb.tolist()
-            
+
         # Import to Typesense
         try:
             client.collections['movies'].documents.import_(batch_docs, {'action': 'upsert'})
@@ -485,7 +485,7 @@ def fetch_motn_info(movie_id: str) -> dict:
     info = {
         "poster_url": None,
         "watch_providers": {
-            "streaming": [], 
+            "streaming": [],
             "rent": [],
             "buy": []
         }
@@ -505,7 +505,7 @@ def fetch_motn_info(movie_id: str) -> dict:
         resp = _motn_get(url, headers)
         if resp and resp.status_code == 200:
             data = resp.json()
-            
+
             # Fetch poster
             image_set = data.get("imageSet", {})
             vertical_poster = image_set.get("verticalPoster", {})
@@ -514,18 +514,18 @@ def fetch_motn_info(movie_id: str) -> dict:
             # Fetch watch providers for US
             streaming_options = data.get("streamingOptions", {})
             us_providers = streaming_options.get("us", [])
-            
+
             for provider in us_providers:
                 service_name = provider.get("service", {}).get("name", "")
                 stream_type = provider.get("type", "")
-                
+
                 if stream_type == "subscription":
                     info["watch_providers"]["streaming"].append(service_name)
                 elif stream_type == "rent":
                     info["watch_providers"]["rent"].append(service_name)
                 elif stream_type == "buy":
                     info["watch_providers"]["buy"].append(service_name)
-                    
+
             # Deduplicate provider lists
             for k in info["watch_providers"]:
                 info["watch_providers"][k] = list(set(info["watch_providers"][k]))
@@ -713,7 +713,7 @@ def build_filter_string(filters: dict, user_query: str = "") -> str | None:
             cast_list = [c for c in cast if c and str(c).lower() != "null"]
         else:
             cast_list = []
-            
+
         if cast_list:
             if cast_operator == "OR" or " or " in q_lower:
                 quoted_actors = ", ".join(f'"{actor}"' for actor in cast_list)
@@ -732,7 +732,7 @@ def build_filter_string(filters: dict, user_query: str = "") -> str | None:
             director_list = [d for d in director if d and str(d).lower() != "null"]
         else:
             director_list = []
-            
+
         if director_list:
             if director_operator == "OR" or " or " in q_lower:
                 quoted_dirs = ", ".join(f'"{dir_name}"' for dir_name in director_list)
@@ -751,7 +751,7 @@ def build_filter_string(filters: dict, user_query: str = "") -> str | None:
             genre_list = [g for g in genre if g and str(g).lower() != "null"]
         else:
             genre_list = []
-            
+
         if genre_list:
             normalized_genres = []
             for g in genre_list:
@@ -760,7 +760,7 @@ def build_filter_string(filters: dict, user_query: str = "") -> str | None:
                 if norm not in GENRE_MAP.values():
                     norm = norm.title()
                 normalized_genres.append(norm)
-                
+
             if genre_operator == "OR" or " or " in q_lower:
                 quoted_genres = ", ".join(f'"{g_name}"' for g_name in normalized_genres)
                 conditions.append(f'genres:=[{quoted_genres}]')
@@ -785,7 +785,7 @@ def build_filter_string(filters: dict, user_query: str = "") -> str | None:
             exclude_list = [t for t in exclude_titles if t and str(t).lower() != "null"]
         else:
             exclude_list = []
-            
+
         for t_name in exclude_list:
             conditions.append(f'title:!="{t_name}"')
 
@@ -995,7 +995,7 @@ async def main(message: cl.Message):
     async with cl.Step(name="Retrieving streaming availability") as step:
 
         movies = []
-        
+
         # Run MOTN info fetches in parallel
         with ThreadPoolExecutor(max_workers=len(hits)) as executor:
             # Map future to corresponding hit document
@@ -1005,7 +1005,7 @@ async def main(message: cl.Message):
                 movie_id = doc.get("id")
                 future = executor.submit(fetch_motn_info.invoke, {"movie_id": movie_id})
                 future_to_hit[future] = hit
-            
+
             # Retrieve results in order of submissions
             for future in future_to_hit:
                 hit = future_to_hit[future]
@@ -1018,7 +1018,7 @@ async def main(message: cl.Message):
                         "poster_url": None,
                         "watch_providers": {"streaming": [], "rent": [], "buy": []}
                     }
-                
+
                 movie_item = {
                     "title": doc.get("title"),
                     "overview": doc.get("overview"),
@@ -1031,7 +1031,7 @@ async def main(message: cl.Message):
                     "score": hit.get("vector_distance")
                 }
                 movies.append(movie_item)
-                
+
         step.output = f"Fetched watch providers and poster details for {len(movies)} movies in parallel."
 
     # ------------------------------------------------------------------

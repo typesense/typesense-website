@@ -889,7 +889,6 @@ public class TypesenseService {
         return new int[]{success, failure};
     }
 }
-
 ```
 
 - The `UPSERT` action makes sync idempotent - running it twice on the same data produces the same result with no duplicates.

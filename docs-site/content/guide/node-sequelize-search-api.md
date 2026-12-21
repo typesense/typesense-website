@@ -215,7 +215,7 @@ dotenv.config();
 
 export const env = {
   PORT: parseInt(process.env.PORT || '3000', 10),
-  
+
   DB_HOST: process.env.DB_HOST || 'localhost',
   DB_USER: process.env.DB_USER || 'postgres',
   DB_PASSWORD: process.env.DB_PASSWORD || 'password',
@@ -464,7 +464,7 @@ export async function runFullSync() {
     } catch (err) {
       console.error('Error importing documents during full sync', err);
       // We can choose to break or continue here; breaking is safer on Typesense errors
-      break; 
+      break;
     }
   }
 
@@ -475,7 +475,7 @@ export async function runFullSync() {
 
 export async function runIncrementalSync() {
   console.log(`Running incremental sync since ${lastSyncTime.toISOString()}...`);
-  
+
   // 1. Find newly created or updated books
   const updatedBooks = await Book.findAll({
     where: {
@@ -552,7 +552,7 @@ export async function determineAndRunStartupSync() {
       if (latestBook?.updated_at) {
         lastSyncTime = latestBook.updated_at;
       }
-      
+
       await runIncrementalSync();
     }
   } catch (error) {
@@ -577,7 +577,7 @@ let isSyncRunning = false;
 
 export function startBackgroundSyncWorker() {
   console.log('Starting background periodic sync worker (every 60s)...');
-  
+
   // Runs every minute
   cron.schedule('* * * * *', async () => {
     if (isSyncRunning) {
@@ -627,7 +627,7 @@ const syncBookToTypesense = async (book: Book) => {
       image_url: book.image_url || '',
       ratings_count: book.ratings_count || 0,
     };
-    
+
     console.log(`Syncing book ${book.id} to Typesense:`, document.title);
     await typesenseClient.collections(BOOKS_COLLECTION_NAME).documents().upsert(document);
     console.log(`Successfully synced book ${book.id} to Typesense.`);
@@ -657,7 +657,7 @@ router.get('/', async (req: Request, res: Response) => {
       offset,
       order: [['id', 'ASC']]
     });
-    
+
     res.json({
       total: count,
       page,
@@ -686,7 +686,7 @@ router.get('/:id', async (req: Request, res: Response) => {
 router.post('/', async (req: Request, res: Response) => {
   try {
     const book = await Book.create(req.body);
-    
+
     // Real-time async sync (now awaited to ensure consistency in tests)
     await syncBookToTypesense(book);
 
@@ -753,13 +753,13 @@ const router = Router();
 // GET /search?q=<query>
 router.get('/search', async (req: Request, res: Response) => {
   const query = req.query.q as string || '';
-  
+
   try {
     const searchResults = await typesenseClient.collections(BOOKS_COLLECTION_NAME).documents().search({
       q: query,
       query_by: 'title,authors',
     });
-    
+
     res.json({
       query,
       found: searchResults.found,
@@ -776,7 +776,7 @@ router.post('/sync', async (_req: Request, res: Response) => {
   try {
     // We run full sync here for manual trigger, but you could also run incremental
     await runFullSync();
-    
+
     res.json({
       message: 'Sync completed',
       syncedAt: lastSyncTime.toISOString()
@@ -828,7 +828,7 @@ async function startServer() {
     console.log('Connecting to PostgreSQL database...');
     await sequelize.authenticate();
     // In production, use migrations instead of sync()
-    await sequelize.sync(); 
+    await sequelize.sync();
     console.log('Database connected and models synced.');
 
     // 2. Initialize Typesense

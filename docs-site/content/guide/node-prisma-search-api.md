@@ -230,7 +230,7 @@ dotenv.config();
 
 export const env = {
   PORT: parseInt(process.env.PORT || '3000', 10),
-  
+
   DB_HOST: process.env.DB_HOST || 'localhost',
   DB_USER: process.env.DB_USER || 'postgres',
   DB_PASSWORD: process.env.DB_PASSWORD || 'password',
@@ -399,7 +399,7 @@ export async function runFullSync() {
     let books: Book[];
     try {
       books = await prisma.book.findMany({
-        where: { 
+        where: {
           id: { gt: lastId },
           deleted_at: null
         },
@@ -426,7 +426,7 @@ export async function runFullSync() {
       console.log(`Full sync: Processed ${totalProcessed} books.`);
     } catch (err) {
       console.error('Error importing documents during full sync', err);
-      break; 
+      break;
     }
   }
 
@@ -437,7 +437,7 @@ export async function runFullSync() {
 
 export async function runIncrementalSync() {
   console.log(`Running incremental sync since ${lastSyncTime.toISOString()}...`);
-  
+
   // 1. Process newly created or updated books in batches
   let lastUpsertId = 0;
   let hasMoreUpserts = true;
@@ -547,7 +547,7 @@ export async function determineAndRunStartupSync() {
       if (latestBook?.updated_at) {
         lastSyncTime = latestBook.updated_at;
       }
-      
+
       await runIncrementalSync();
     }
   } catch (error) {
@@ -568,7 +568,7 @@ let isSyncRunning = false;
 
 export function startBackgroundSyncWorker() {
   console.log('Starting background periodic sync worker (every 60s)...');
-  
+
   // Runs every minute
   cron.schedule('* * * * *', async () => {
     if (isSyncRunning) {
@@ -612,7 +612,7 @@ const syncBookToTypesense = async (book: Book) => {
   try {
     // Prisma returns JSON as Prisma.JsonValue, we cast to array for typesense
     const authorsArray = Array.isArray(book.authors) ? book.authors : [book.authors];
-    
+
     const document = {
       id: book.id.toString(),
       title: book.title,
@@ -622,7 +622,7 @@ const syncBookToTypesense = async (book: Book) => {
       image_url: book.image_url || '',
       ratings_count: book.ratings_count || 0,
     };
-    
+
     console.log(`Syncing book ${book.id} to Typesense:`, document.title);
     await typesenseClient.collections(BOOKS_COLLECTION_NAME).documents().upsert(document);
     console.log(`Successfully synced book ${book.id} to Typesense.`);
@@ -656,7 +656,7 @@ router.get('/', async (req: Request, res: Response) => {
         orderBy: { id: 'asc' }
       })
     ]);
-    
+
     res.json({
       total: count,
       page,
@@ -673,12 +673,12 @@ router.get('/', async (req: Request, res: Response) => {
 router.get('/:id', async (req: Request, res: Response) => {
   try {
     const book = await prisma.book.findUnique({
-      where: { 
+      where: {
         id: parseInt(req.params.id),
-        deleted_at: null 
+        deleted_at: null
       }
     });
-    
+
     if (!book) {
       return res.status(404).json({ error: 'Book not found' });
     }
@@ -694,7 +694,7 @@ router.post('/', async (req: Request, res: Response) => {
     const book = await prisma.book.create({
       data: req.body
     });
-    
+
     // Real-time async sync
     await syncBookToTypesense(book);
 
@@ -709,7 +709,7 @@ router.put('/:id', async (req: Request, res: Response) => {
   try {
     const bookId = parseInt(req.params.id);
     const existingBook = await prisma.book.findUnique({ where: { id: bookId, deleted_at: null } });
-    
+
     if (!existingBook) {
       return res.status(404).json({ error: 'Book not found' });
     }
@@ -733,7 +733,7 @@ router.delete('/:id', async (req: Request, res: Response) => {
   try {
     const bookId = parseInt(req.params.id);
     const existingBook = await prisma.book.findUnique({ where: { id: bookId, deleted_at: null } });
-    
+
     if (!existingBook) {
       return res.status(404).json({ error: 'Book not found' });
     }
@@ -772,13 +772,13 @@ const router = Router();
 // GET /search?q=<query>
 router.get('/search', async (req: Request, res: Response) => {
   const query = req.query.q as string || '';
-  
+
   try {
     const searchResults = await typesenseClient.collections(BOOKS_COLLECTION_NAME).documents().search({
       q: query,
       query_by: 'title,authors',
     });
-    
+
     res.json({
       query,
       found: searchResults.found,
@@ -795,7 +795,7 @@ router.post('/sync', async (_req: Request, res: Response) => {
   try {
     // We run full sync here for manual trigger, but you could also run incremental
     await runFullSync();
-    
+
     res.json({
       message: 'Sync completed',
       syncedAt: lastSyncTime.toISOString()
