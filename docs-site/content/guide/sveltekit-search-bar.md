@@ -370,7 +370,7 @@ Let's create the project structure step by step. After each step, we'll show you
 6. Create the search bar component in `src/lib/components/SearchBar.svelte`:
 
    :::tip Note
-   Since CSS is not the focus of this article, we've left the `<style>` blocks out of the components below. You can grab the complete stylesheets from the [source code](https://github.com/typesense/code-samples/tree/master/typesense-sveltekit-search-app). We've also left out the `Heading` component, which only renders the page title and logos. You can copy [`Heading.svelte`](https://github.com/typesense/code-samples/blob/master/typesense-sveltekit-search-app/src/lib/components/Heading.svelte), [`GithubIcon.svelte`](https://github.com/typesense/code-samples/blob/master/typesense-sveltekit-search-app/src/lib/components/GithubIcon.svelte) and [`SvelteLogo.svelte`](https://github.com/typesense/code-samples/blob/master/typesense-sveltekit-search-app/src/lib/components/SvelteLogo.svelte) into `src/lib/components/`.
+   Since CSS is not the focus of this article, you can grab the complete stylesheets and presentational components from the [source code](https://github.com/typesense/code-samples/tree/master/typesense-sveltekit-search-app).
    :::
 
    ```html

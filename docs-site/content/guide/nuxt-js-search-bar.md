@@ -169,7 +169,7 @@ Let's go over these dependencies one by one:
   - Installs the official Typesense JavaScript client, `typesense`, as its own dependency.
 
 :::tip Note
-This walkthrough will not include CSS for the Vue components since it's not the intent of this guide. So the search works as soon as you're done, but the results will look unstyled until you copy the `<style>` blocks at the end of [`app/app.vue`](https://github.com/typesense/code-samples/blob/master/typesense-nuxt-search-bar/app/app.vue), [`SearchBar.vue`](https://github.com/typesense/code-samples/blob/master/typesense-nuxt-search-bar/components/SearchBar.vue), [`BookList.vue`](https://github.com/typesense/code-samples/blob/master/typesense-nuxt-search-bar/components/BookList.vue) and [`BookCard.vue`](https://github.com/typesense/code-samples/blob/master/typesense-nuxt-search-bar/components/BookCard.vue) in the source code into your files. The same goes for the `Heading` component, which only renders the page title and logos. You can copy it from [`components/Heading.vue`](https://github.com/typesense/code-samples/blob/master/typesense-nuxt-search-bar/components/Heading.vue).
+This tutorial uses vanilla CSS for styling, which we've left out since it's not the focus of this guide. Check the full source code in the [GitHub repository](https://github.com/typesense/code-samples/tree/master/typesense-nuxt-search-bar). The same goes for the `Heading` component, which only renders the page title and logos.
 :::
 
 ## Project Structure

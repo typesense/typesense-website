@@ -383,7 +383,7 @@ Let's create the project structure step by step. After each step, we'll show you
     Each component points its `styleUrl` at one of these stylesheets, so the files need to exist for the build.
 
     :::tip Note
-    This walkthrough uses component-scoped CSS for styling. Since CSS is not the focus of this article, you can grab the complete stylesheets from the [source code](https://github.com/typesense/code-samples/tree/master/typesense-angular-search-bar). We've also left out the `HeadingComponent`, which only renders the page title and logos. You can copy its files from [`src/app/components/heading`](https://github.com/typesense/code-samples/tree/master/typesense-angular-search-bar/src/app/components/heading) into the `heading` folder you just created.
+    This walkthrough uses component-scoped CSS for styling. Since CSS is not the focus of this article, you can grab the complete stylesheets from the [source code](https://github.com/typesense/code-samples/tree/master/typesense-angular-search-bar). The same goes for the `HeadingComponent`, which only renders the page title and logos.
     :::
 
     Your project structure should now look like this:
