@@ -2,7 +2,7 @@
 description: "Build a search interface in a Next.js (React) app using Typesense via instantsearch.js and the typesense-instantsearch-adapter, from setup to deployed UI."
 ---
 
-# Building a Search Bar in Next.JS
+# Building a Search Bar in Next.js
 
 Adding full-text search capabilities to your React/Next.js projects has never been easier. This walkthrough will take you through all the steps required to build a simple book search application using Next.js and the Typesense ecosystem.
 
@@ -23,7 +23,7 @@ What sets Typesense apart:
 
 ## Prerequisites
 
-This guide will use [NextJS](https://nextjs.org/), a [React](https://react.dev/) framework for building full-stack web applications.
+This guide will use [Next.js](https://nextjs.org/), a [React](https://react.dev/) framework for building full-stack web applications.
 
 Please ensure you have [Node.js](https://nodejs.org/en) (version 20.19 or later on Node.js 20, 22.13 or later on Node.js 22, or Node.js 24 and later) and [Docker](https://docs.docker.com/get-docker/) installed on your machine before proceeding. You will need it to run a typesense server locally and load it with some data. This will be used as a backend for this project.
 
@@ -610,7 +610,7 @@ You've successfully built a search interface with Next.js and Typesense!
 
 Here's how the final output should look like:
 
-![NextJS Search Bar Final Output](~@images/next-search-bar/final-output.png)
+![Next.js Search Bar Final Output](~@images/next-search-bar/final-output.png)
 
 ## Source Code
 
@@ -620,7 +620,7 @@ Here's the complete source code for this project on GitHub:
 
 ## Related Examples
 
-Here's another related example that shows you how to build a search bar in a Next.JS application:
+Here's another related example that shows you how to build a search bar in a Next.js application:
 
 [Guitar Chords Search with Next.js](https://github.com/typesense/showcase-guitar-chords-search-next-js/tree/master)
 
