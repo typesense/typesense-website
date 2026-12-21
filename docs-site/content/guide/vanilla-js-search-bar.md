@@ -26,7 +26,7 @@ What makes Typesense special:
 
 This guide will use [Vite](https://vitejs.dev/), a modern build tool that provides a fast development experience for vanilla JavaScript projects.
 
-Please ensure you have [Node.js](https://nodejs.org/en) and [Docker](https://docs.docker.com/get-docker/) installed on your machine before proceeding. You will need it to run a typesense server locally and load it with some data. This will be used as a backend for this project.
+Please ensure you have [Node.js](https://nodejs.org/en) (version `^20.19.0 || >=22.12.0`) and [Docker](https://docs.docker.com/get-docker/) installed on your machine before proceeding. You will need it to run a typesense server locally and load it with some data. This will be used as a backend for this project.
 
 This guide will use a Linux environment, but you can adapt the commands to your operating system.
 
@@ -138,7 +138,7 @@ Now you're ready to actually build the application.
 Create a new Vite project using this command:
 
 ```shell
-npm create vite@latest typesense-vanilla-js-search -- --template vanilla
+npm create vite@8.3.0 typesense-vanilla-js-search -- --template vanilla --no-interactive
 ```
 
 This will scaffold a new vanilla JavaScript project with Vite.
@@ -148,7 +148,7 @@ Once your project scaffolding is ready, navigate to the project directory and in
 ```shell
 cd typesense-vanilla-js-search
 npm install
-npm i typesense typesense-instantsearch-adapter instantsearch.js
+npm i typesense@2.1.0 typesense-instantsearch-adapter@2.9.0 instantsearch.js@4.125.0
 ```
 
 Let's go over these dependencies one by one:
@@ -178,6 +178,8 @@ Let's create the project structure step by step. After each step, we'll show you
     ├── public/
     │   └── vite.svg
     ├── src/
+    │   ├── counter.js
+    │   ├── javascript.svg
     │   ├── main.js
     │   └── style.css
     ├── .gitignore
@@ -199,6 +201,8 @@ Let's create the project structure step by step. After each step, we'll show you
     ├── public/
     │   └── vite.svg
     ├── src/
+    │   ├── counter.js
+    │   ├── javascript.svg
     │   ├── main.js
     │   ├── style.css
     │   └── typesense.js
@@ -243,12 +247,31 @@ Let's create the project structure step by step. After each step, we'll show you
     <html lang="en">
       <head>
         <meta charset="UTF-8" />
-        <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+        <link rel="icon" type="image/png" href="/favicon.png" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
         <title>Book Search | Typesense + Vanilla JS</title>
         <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/instantsearch.css@8/themes/satellite-min.css" />
       </head>
       <body>
+        <a
+          href="https://github.com/typesense/code-samples/tree/master/typesense-vanilla-js-search"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="github-link"
+          title="Github repo"
+        >
+          <svg
+            stroke="currentColor"
+            fill="currentColor"
+            stroke-width="0"
+            viewBox="0 0 496 512"
+            height="1em"
+            width="1em"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <path d="M165.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6zm-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3zm44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9zM244.8 8C106.1 8 0 113.3 0 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C428.2 457.8 496 362.9 496 252 496 113.3 383.5 8 244.8 8zM97.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1zm-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7zm32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1zm-11.4-14.7c-1.6 1-1.6 3.6 0 5.9 1.6 2.3 4.3 3.3 5.6 2.3 1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2z"></path>
+          </svg>
+        </a>
         <div id="app">
           <header class="header">
             <h1>Vanilla JS Search Bar</h1>
@@ -257,6 +280,11 @@ Let's create the project structure step by step. After each step, we'll show you
               <a href="https://typesense.org/" target="_blank" rel="noopener noreferrer">
                 type<strong>sense</strong>|
               </a>
+              &amp;
+              <svg class="js-logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 630 630">
+                <rect width="630" height="630" fill="#f7df1e"/>
+                <path d="m423.2 492.19c12.69 20.72 29.2 35.95 58.4 35.95 24.53 0 40.2-12.26 40.2-29.2 0-20.3-16.1-27.49-43.1-39.3l-14.8-6.35c-42.72-18.2-71.1-41-71.1-89.2 0-44.4 33.83-78.2 86.7-78.2 37.64 0 64.7 13.1 84.2 47.4l-46.1 29.6c-10.15-18.2-21.1-25.37-38.1-25.37-17.34 0-28.33 11-28.33 25.37 0 17.76 11 24.95 36.4 35.95l14.8 6.34c50.3 21.57 78.7 43.56 78.7 93 0 53.3-41.87 82.5-98.1 82.5-54.98 0-90.5-26.2-107.88-60.54zm-209.13 5.13c9.3 16.5 17.76 30.45 38.1 30.45 19.45 0 31.72-7.61 31.72-37.2v-201.3h59.2v202.1c0 61.3-35.94 89.2-88.4 89.2-47.4 0-74.85-24.53-88.81-54.075z"/>
+              </svg>
             </p>
           </header>
 
@@ -276,6 +304,12 @@ Let's create the project structure step by step. After each step, we'll show you
     ```
 
     The HTML structure provides container elements (`#searchbox`, `#stats`, `#hits`) that the InstantSearch widgets will mount to.
+
+    The page loads its favicon from `public/`. Download it from the source code:
+
+    ```bash
+    curl -o public/favicon.png https://raw.githubusercontent.com/typesense/code-samples/master/typesense-vanilla-js-search/public/favicon.png
+    ```
 
     :::tip Speed up the first search
     Add this line to the `<head>` of `index.html`, with your production Typesense hostname:
@@ -397,8 +431,11 @@ Let's create the project structure step by step. After each step, we'll show you
     ```plaintext
     typesense-vanilla-js-search/
     ├── public/
+    │   ├── favicon.png
     │   └── vite.svg
     ├── src/
+    │   ├── counter.js
+    │   ├── javascript.svg
     │   ├── main.js
     │   ├── style.css
     │   └── typesense.js
@@ -414,7 +451,7 @@ Let's create the project structure step by step. After each step, we'll show you
     npm run dev
     ```
 
-    This will start a development server and open the application in your default browser in [http://localhost:5173](http://localhost:5173).
+    This will start a development server. Open [http://localhost:5173](http://localhost:5173) in your browser to see the application.
 
 That's it! You've successfully built a search interface with vanilla JavaScript and Typesense!
 
@@ -427,14 +464,14 @@ If you prefer not to use Vite or npm/yarn, you can load the libraries directly f
   <html>
     <head>
       <title>Simple Typesense Search</title>
-      <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/instantsearch.css@7/themes/algolia-min.css" />
+      <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/instantsearch.css@8/themes/satellite-min.css" />
     </head>
     <body>
       <div id="searchbox"></div>
       <div id="hits"></div>
 
-      <script src="https://cdn.jsdelivr.net/npm/instantsearch.js@4.44.0"></script>
-      <script src="https://cdn.jsdelivr.net/npm/typesense-instantsearch-adapter@2/dist/typesense-instantsearch-adapter.min.js"></script>
+      <script src="https://cdn.jsdelivr.net/npm/instantsearch.js@4.125.0"></script>
+      <script src="https://cdn.jsdelivr.net/npm/typesense-instantsearch-adapter@2.9.0/dist/typesense-instantsearch-adapter.min.js"></script>
 
       <script>
         const typesenseInstantsearchAdapter = new TypesenseInstantSearchAdapter({
@@ -443,13 +480,13 @@ If you prefer not to use Vite or npm/yarn, you can load the libraries directly f
             nodes: [
               {
                 host: 'localhost',
-                port: '8108',
+                port: 8108,
                 protocol: 'http',
               },
             ],
           },
           additionalSearchParameters: {
-            queryBy: 'title,authors',
+            query_by: 'title,authors',
           },
         })
 
