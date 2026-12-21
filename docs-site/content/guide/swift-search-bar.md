@@ -142,7 +142,7 @@ Now you're ready to actually build the application.
 
 ## Step 3: Set up your iOS project
 
-Open Xcode and create a new **App** project. Choose **SwiftUI** for the interface and **Swift** as the language.
+Open Xcode and create a new **App** project. Name it `typesense-swift-search`, and choose **SwiftUI** for the interface and **Swift** as the language.
 
 ### Add typesense-swift Dependency
 
@@ -167,9 +167,9 @@ If your iOS project uses CocoaPods, you can easily use both package managers sid
 
 ### Configure Info.plist
 
-To allow your iOS app to connect to the Typesense server running locally, you need to enable cleartext traffic (since our local Docker container uses HTTP, not HTTPS).
+Our local Docker container uses HTTP, not HTTPS. App Transport Security (ATS) blocks plain HTTP by default, but it makes an exception for unqualified host names like `localhost`, so the app can reach Typesense from the iOS Simulator without any change to `Info.plist`.
 
-In your Xcode project, go to your Target's **Info** tab and add an **App Transport Security Settings** dictionary. Inside it, add **Allow Arbitrary Loads** and set it to `YES`.
+If you run the app on a physical device instead, you'll point `TypesenseConfig.host` at your Mac's IP address, and ATS blocks plain HTTP to IP addresses on iOS 17 and later. To allow it during local development, go to your Target's **Info** tab and add an **App Transport Security Settings** dictionary. Inside it, add **Allow Arbitrary Loads** and set it to `YES`.
 
 Alternatively, if you're editing `Info.plist` directly as source code, add this:
 
@@ -268,7 +268,6 @@ class SearchViewModel: ObservableObject {
     private var cancellables = Set<AnyCancellable>()
     
     init() {
-        // Initialize the Typesense client
         let node = Node(host: TypesenseConfig.host, port: TypesenseConfig.port, nodeProtocol: TypesenseConfig.scheme)
         let config = Configuration(nodes: [node], apiKey: TypesenseConfig.apiKey)
         self.client = Client(config: config)
@@ -373,7 +372,7 @@ struct BookCardView: View {
 
 ### 5. Set up the Main View
 
-Finally, bring everything together in `ContentView.swift`.
+Finally, bring everything together by replacing the contents of the `ContentView.swift` that Xcode generated:
 
 ```swift
 import SwiftUI
@@ -468,6 +467,10 @@ struct ContentView: View {
             }
         }
     }
+}
+
+#Preview {
+    ContentView()
 }
 ```
 
