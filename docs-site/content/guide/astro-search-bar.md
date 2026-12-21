@@ -175,11 +175,7 @@ Let's create the project structure step by step. After each step, we'll show you
 
    ```plaintext
    typesense-astro-search/
-   ├── .vscode/
    ├── node_modules/
-   ├── public/
-   │   ├── favicon.ico
-   │   └── favicon.svg
    ├── src/
    │   └── pages/
    │       └── index.astro
@@ -187,7 +183,6 @@ Let's create the project structure step by step. After each step, we'll show you
    ├── astro.config.mjs
    ├── package-lock.json
    ├── package.json
-   ├── README.md
    └── tsconfig.json
    ```
 
@@ -200,9 +195,7 @@ Let's create the project structure step by step. After each step, we'll show you
      "exclude": ["dist"],
      "compilerOptions": {
        "module": "ESNext",
-       "moduleResolution": "bundler",
-       "jsx": "react-jsx",
-       "jsxImportSource": "react"
+       "moduleResolution": "bundler"
      }
    }
    ```
@@ -240,9 +233,6 @@ Let's create the project structure step by step. After each step, we'll show you
 
    ```plaintext
    typesense-astro-search/
-   ├── public/
-   │   ├── favicon.ico
-   │   └── favicon.svg
    ├── src/
    │   ├── pages/
    │   │   └── index.astro
@@ -296,9 +286,6 @@ Let's create the project structure step by step. After each step, we'll show you
 
    ```plaintext
    typesense-astro-search/
-   ├── public/
-   │   ├── favicon.ico
-   │   └── favicon.svg
    ├── src/
    │   ├── components/
    │   │   ├── BookCard.astro
@@ -318,7 +305,7 @@ Let's create the project structure step by step. After each step, we'll show you
 7. Let's create the `BookSearch` component. Copy this code into `src/components/BookSearch.astro`:
 
    :::tip Note
-   This walkthrough will not include CSS for the Astro components since it's not the intent of this guide. You can grab the complete source code from the [source code](https://github.com/typesense/code-samples). The same goes for the `Heading` component, which only renders the page title and logos. You can copy it from [`src/components/Heading.astro`](https://github.com/typesense/code-samples/blob/master/typesense-astro-search/src/components/Heading.astro).
+   This walkthrough will not include CSS for the Astro components since it's not the intent of this guide. You can grab the complete source code from the [source code](https://github.com/typesense/code-samples/tree/master/typesense-astro-search). The same goes for the `Heading` component, which only renders the page title and logos. You can copy it from [`src/components/Heading.astro`](https://github.com/typesense/code-samples/blob/master/typesense-astro-search/src/components/Heading.astro).
    :::
 
    ```typescript
@@ -387,9 +374,9 @@ Let's create the project structure step by step. After each step, we'll show you
                <div class="book-card">
                  ${hit.image_url ? html`
                    <div class="book-image-container">
-                     <img 
-                       src="${hit.image_url}" 
-                       alt="Cover of ${hit.title}" 
+                     <img
+                       src="${hit.image_url}"
+                       alt="Cover of ${hit.title}"
                        class="book-image"
                      />
                    </div>
@@ -492,9 +479,7 @@ Let's create the project structure step by step. After each step, we'll show you
     ```plaintext
     typesense-astro-search/
     ├── public/
-    │   ├── favicon.ico
-    │   ├── favicon.png
-    │   └── favicon.svg
+    │   └── favicon.png
     ├── src/
     │   ├── components/
     │   │   ├── BookCard.astro
