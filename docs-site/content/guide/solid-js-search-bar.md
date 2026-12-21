@@ -142,24 +142,11 @@ npm create vite@8.3.0 typesense-solid-js-search -- --template solid-ts --no-inte
 
 This will scaffold a new Solid.js project with TypeScript support.
 
-Once your project scaffolding is ready, navigate to the project directory and install the scaffold's dependencies:
+Once your project scaffolding is ready, navigate to the project directory and install these two dependencies that will help you with implementing the search functionality:
 
 ```shell
 cd typesense-solid-js-search
 npm install
-```
-
-The scaffold's `src/index.css` and `src/App.css` hold Vite's demo styles, which restyle the page (including a dark background in dark mode), and `src/assets/` and `public/vite.svg` hold demo images this project doesn't use. Empty the two stylesheets and remove the images:
-
-```shell
-rm -rf src/assets public/vite.svg
-rm src/App.css src/index.css
-touch src/App.css src/index.css
-```
-
-Now install these two dependencies that will help you with implementing the search functionality:
-
-```shell
 npm i typesense-instantsearch-adapter@2.9.0 instantsearch.js@4.125.0
 ```
 
@@ -311,7 +298,7 @@ Let's create the project structure step by step. After each step, we'll show you
 5. Let's create the `BookSearch` component. Copy this code into `src/components/BookSearch.tsx`:
 
    :::tip Note
-   This walkthrough will not include CSS for the components since it's not the intent of this guide. So the search works as soon as you're done, but the results will look unstyled until you copy [`BookSearch.module.css`](https://github.com/typesense/code-samples/blob/master/typesense-solid-js-search/src/components/BookSearch.module.css), [`BookList.module.css`](https://github.com/typesense/code-samples/blob/master/typesense-solid-js-search/src/components/BookList.module.css), [`BookCard.module.css`](https://github.com/typesense/code-samples/blob/master/typesense-solid-js-search/src/components/BookCard.module.css) and [`App.css`](https://github.com/typesense/code-samples/blob/master/typesense-solid-js-search/src/App.css) from the source code into the empty files you created. `App.css` loads the Inter font, so also run `npm i @fontsource-variable/inter@5.3.2` if you copy it. We've also left out the `Heading` component, which only renders the page title and logos. You can copy [`Heading.tsx`](https://github.com/typesense/code-samples/blob/master/typesense-solid-js-search/src/components/Heading.tsx), [`Heading.module.css`](https://github.com/typesense/code-samples/blob/master/typesense-solid-js-search/src/components/Heading.module.css) and [`icons.tsx`](https://github.com/typesense/code-samples/blob/master/typesense-solid-js-search/src/components/icons.tsx) into `src/components/`.
+   This walkthrough will not include CSS for the components since it's not the intent of this guide. So the search works as soon as you're done, but the results will look unstyled until you copy [`BookSearch.module.css`](https://github.com/typesense/code-samples/blob/master/typesense-solid-js-search/src/components/BookSearch.module.css), [`BookList.module.css`](https://github.com/typesense/code-samples/blob/master/typesense-solid-js-search/src/components/BookList.module.css), [`BookCard.module.css`](https://github.com/typesense/code-samples/blob/master/typesense-solid-js-search/src/components/BookCard.module.css) and [`App.css`](https://github.com/typesense/code-samples/blob/master/typesense-solid-js-search/src/App.css) from the source code into your files. `App.css` loads the Inter font, so also run `npm i @fontsource-variable/inter@5.3.2` if you copy it. We've also left out the `Heading` component, which only renders the page title and logos. You can copy [`Heading.tsx`](https://github.com/typesense/code-samples/blob/master/typesense-solid-js-search/src/components/Heading.tsx), [`Heading.module.css`](https://github.com/typesense/code-samples/blob/master/typesense-solid-js-search/src/components/Heading.module.css) and [`icons.tsx`](https://github.com/typesense/code-samples/blob/master/typesense-solid-js-search/src/components/icons.tsx) into `src/components/`.
    :::
 
    ```typescript
