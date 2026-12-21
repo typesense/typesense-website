@@ -70,7 +70,7 @@ Before writing code, let's understand how the pieces fit together:
 Please ensure you have the following installed:
 
 - [Java 17+](https://adoptium.net/)
-- [Maven 3.8+](https://maven.apache.org/install.html) (or use the included Maven wrapper)
+- [Maven 3.9+](https://maven.apache.org/install.html) (or use the included Maven wrapper)
 - [Docker](https://docs.docker.com/get-docker/) (for running Typesense and PostgreSQL)
 - Basic knowledge of Java, Spring Boot, and REST APIs
 
@@ -109,63 +109,135 @@ You can also set up a managed Typesense cluster on [Typesense Cloud](https://clo
 
 ## Step 2: Initialize your Spring Boot project
 
-You can bootstrap a new project using [Spring Initializr](https://start.spring.io/) with these dependencies: **Spring Web**, **Spring Data JPA**, **PostgreSQL Driver**, and **Lombok**. Or create the `pom.xml` manually:
+You can bootstrap a new project using [Spring Initializr](https://start.spring.io/) with these dependencies: **Spring Web**, **Spring Data JPA**, **PostgreSQL Driver**, and **Lombok**, then replace the generated `pom.xml` with the one below, which also adds the `typesense-java` and `dotenv-java` dependencies that Initializr doesn't list. Or create the `pom.xml` manually:
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
-<project xmlns="http://maven.apache.org/POM/4.0.0"
-  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-  xsi:schemaLocation="http://maven.apache.org/POM/4.0.0
-    https://maven.apache.org/xsd/maven-4.0.0.xsd">
-  <modelVersion>4.0.0</modelVersion>
-  <parent>
-    <groupId>org.springframework.boot</groupId>
-    <artifactId>spring-boot-starter-parent</artifactId>
-    <version>4.0.5</version>
-  </parent>
-  <groupId>org.typesense</groupId>
-  <artifactId>full-text-search</artifactId>
-  <version>0.0.1-SNAPSHOT</version>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+	<modelVersion>4.0.0</modelVersion>
+	<parent>
+		<groupId>org.springframework.boot</groupId>
+		<artifactId>spring-boot-starter-parent</artifactId>
+		<version>4.0.5</version>
+		<relativePath/> <!-- lookup parent from repository -->
+	</parent>
+	<groupId>org.typesense</groupId>
+	<artifactId>full-text-search</artifactId>
+	<version>0.0.1-SNAPSHOT</version>
+	<name/>
+	<description/>
+	<url/>
+	<licenses>
+		<license/>
+	</licenses>
+	<developers>
+		<developer/>
+	</developers>
+	<scm>
+		<connection/>
+		<developerConnection/>
+		<tag/>
+		<url/>
+	</scm>
+	<properties>
+		<java.version>17</java.version>
+	</properties>
+	<dependencies>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-data-jpa</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-webmvc</artifactId>
+		</dependency>
 
-  <properties>
-    <java.version>17</java.version>
-  </properties>
+		<dependency>
+			<groupId>org.typesense</groupId>
+			<artifactId>typesense-java</artifactId>
+			<version>1.3.0</version>
+		</dependency>
+		<dependency>
+			<groupId>org.postgresql</groupId>
+			<artifactId>postgresql</artifactId>
+			<scope>runtime</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.projectlombok</groupId>
+			<artifactId>lombok</artifactId>
+			<optional>true</optional>
+		</dependency>
+		<dependency>
+			<groupId>com.h2database</groupId>
+			<artifactId>h2</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-test</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>io.github.cdimascio</groupId>
+			<artifactId>dotenv-java</artifactId>
+			<version>3.0.0</version>
+		</dependency>
+	</dependencies>
 
-  <dependencies>
-    <dependency>
-      <groupId>org.springframework.boot</groupId>
-      <artifactId>spring-boot-starter-data-jpa</artifactId>
-    </dependency>
-    <dependency>
-      <groupId>org.springframework.boot</groupId>
-      <artifactId>spring-boot-starter-webmvc</artifactId>
-    </dependency>
-    <dependency>
-      <groupId>org.typesense</groupId>
-      <artifactId>typesense-java</artifactId>
-      <version>1.3.0</version>
-    </dependency>
-    <dependency>
-      <groupId>io.github.cdimascio</groupId>
-      <artifactId>dotenv-java</artifactId>
-      <version>3.0.0</version>
-    </dependency>
-    <dependency>
-      <groupId>org.postgresql</groupId>
-      <artifactId>postgresql</artifactId>
-      <scope>runtime</scope>
-    </dependency>
-    <dependency>
-      <groupId>org.projectlombok</groupId>
-      <artifactId>lombok</artifactId>
-      <optional>true</optional>
-    </dependency>
-    <dependency>
-      <groupId>org.springframework.boot</groupId>
-      <artifactId>spring-boot-starter-test</artifactId>
-      <scope>test</scope>
-    </dependency>
-  </dependencies>
+	<build>
+		<plugins>
+			<plugin>
+				<groupId>org.springframework.boot</groupId>
+				<artifactId>spring-boot-maven-plugin</artifactId>
+				<configuration>
+					<excludes>
+						<exclude>
+							<groupId>org.projectlombok</groupId>
+							<artifactId>lombok</artifactId>
+						</exclude>
+					</excludes>
+				</configuration>
+			</plugin>
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-compiler-plugin</artifactId>
+				<executions>
+					<execution>
+						<id>default-compile</id>
+						<phase>compile</phase>
+						<goals>
+							<goal>compile</goal>
+						</goals>
+						<configuration>
+							<annotationProcessorPaths>
+								<path>
+									<groupId>org.projectlombok</groupId>
+									<artifactId>lombok</artifactId>
+								</path>
+							</annotationProcessorPaths>
+						</configuration>
+					</execution>
+					<execution>
+						<id>default-testCompile</id>
+						<phase>test-compile</phase>
+						<goals>
+							<goal>testCompile</goal>
+						</goals>
+						<configuration>
+							<annotationProcessorPaths>
+								<path>
+									<groupId>org.projectlombok</groupId>
+									<artifactId>lombok</artifactId>
+								</path>
+							</annotationProcessorPaths>
+						</configuration>
+					</execution>
+				</executions>
+			</plugin>
+		</plugins>
+	</build>
+
 </project>
 ```
 
@@ -205,6 +277,7 @@ typesense-springboot-full-text-search/
 │   └── FullTextSearchApplication.java # Application entry point
 ├── src/main/resources/
 │   └── application.properties         # All configuration
+├── .env
 └── pom.xml
 ```
 
@@ -214,7 +287,7 @@ Add this to `src/main/resources/application.properties`:
 
 ```properties
 spring.application.name=full-text-search
-server.port=4000
+server.port=${PORT:4000}
 
 # Database Configuration
 spring.datasource.url=jdbc:postgresql://${DB_HOST}:${DB_PORT}/${DB_NAME}
@@ -223,7 +296,7 @@ spring.datasource.password=${DB_PASSWORD}
 spring.datasource.driver-class-name=org.postgresql.Driver
 
 # JPA / Hibernate
-spring.jpa.hibernate.ddl-auto=update
+spring.jpa.hibernate.ddl-auto=${HIBERNATE_DDL_AUTO:update}
 spring.jpa.open-in-view=false
 spring.jpa.properties.hibernate.jdbc.time_zone=UTC
 
@@ -232,25 +305,57 @@ typesense.host=${TYPESENSE_HOST}
 typesense.port=${TYPESENSE_PORT}
 typesense.protocol=${TYPESENSE_PROTOCOL}
 typesense.api-key=${TYPESENSE_API_KEY}
-typesense.collection-name=${TYPESENSE_COLLECTION}
-typesense.connection-timeout-seconds=2
+typesense.collection-name=${TYPESENSE_COLLECTION_NAME}
+typesense.connection-timeout-seconds=${TYPESENSE_CONNECTION_TIMEOUT}
 
 # Sync Configuration
-typesense.sync.interval-ms=60000
-typesense.sync.batch-size=1000
-typesense.sync.page-size=1000
-typesense.sync.enable-soft-delete=true
+typesense.sync.interval-ms=${TYPESENSE_SYNC_INTERVAL:60000}
+typesense.sync.batch-size=${TYPESENSE_SYNC_BATCH_SIZE:1000}
+typesense.sync.page-size=${TYPESENSE_SYNC_PAGE_SIZE:1000}
+typesense.sync.enable-soft-delete=${TYPESENSE_SYNC_ENABLE_SOFT_DELETE:true}
 ```
 
 Spring Boot's `${VAR}` syntax reads from environment variables and falls back to the default value. This keeps sensitive credentials out of your code. By using `dotenv-java`, these can be loaded seamlessly from a `.env` file during local development.
 
 `spring.jpa.hibernate.ddl-auto=update` automatically creates and updates the database table schema on startup, no manual migration scripts needed during development.
 
+Add this to `.env` in the project root:
+
+```bash
+# Server Configuration
+PORT=4000
+
+# Database Configuration
+DB_HOST=localhost
+DB_PORT=5432
+DB_NAME=typesense_books
+DB_USER=postgres
+DB_PASSWORD=password
+
+# JPA / Hibernate
+HIBERNATE_DDL_AUTO=update
+
+# Typesense Configuration
+TYPESENSE_HOST=localhost
+TYPESENSE_PORT=8108
+TYPESENSE_PROTOCOL=http
+TYPESENSE_API_KEY=xyz
+TYPESENSE_COLLECTION_NAME=books
+TYPESENSE_CONNECTION_TIMEOUT=2
+
+# Sync Configuration
+TYPESENSE_SYNC_INTERVAL=60000
+TYPESENSE_SYNC_BATCH_SIZE=1000
+TYPESENSE_SYNC_PAGE_SIZE=1000
+TYPESENSE_SYNC_ENABLE_SOFT_DELETE=true
+```
+
 ## Step 5: Initialize the Typesense client
 
 Add this to `config/TypesenseConfig.java`:
 
 ```java
+package org.typesense.full_text_search.config;
 
 import java.time.Duration;
 import java.util.List;
@@ -301,6 +406,7 @@ Note the fully qualified `org.typesense.api.Configuration` - this avoids a name 
 Add this to `model/Book.java`:
 
 ```java
+package org.typesense.full_text_search.model;
 
 import java.time.Instant;
 import java.util.List;
@@ -392,6 +498,7 @@ Key design choices:
 Add this to `repository/BookRepository.java`. Spring Data JPA generates the implementation automatically from the method names:
 
 ```java
+package org.typesense.full_text_search.repository;
 
 import java.time.Instant;
 import java.util.List;
@@ -428,6 +535,7 @@ public interface BookRepository extends JpaRepository<Book, Long> {
 Add this to `service/BookService.java`:
 
 ```java
+package org.typesense.full_text_search.service;
 
 import java.time.Instant;
 import java.util.List;
@@ -514,6 +622,8 @@ This file implements three key responsibilities: Typesense collection management
 **Thread-safe state** - `AtomicReference<Instant>` and `AtomicBoolean` provide lock-free thread safety for sync state shared between the scheduled task and HTTP request threads.
 
 ```java
+package org.typesense.full_text_search.service;
+
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
@@ -790,6 +900,7 @@ public class TypesenseService {
 Add this to `config/AsyncConfig.java`:
 
 ```java
+package org.typesense.full_text_search.config;
 
 import java.util.concurrent.Executor;
 
@@ -827,6 +938,7 @@ On startup, the scheduler checks whether Typesense already has data before decid
 - **Typesense already has data** (server restart): seeds `lastSyncTime` from `MAX(updated_at)` of the PostgreSQL table, then runs an incremental sync for only records changed since that timestamp. This avoids re-syncing thousands of already-indexed records on every restart.
 
 ```java
+package org.typesense.full_text_search.scheduler;
 
 import java.time.Instant;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -921,13 +1033,22 @@ The `initialSyncDone` guard prevents `@Scheduled` from firing before the initial
 Add this to `controller/BookController.java`. Each write syncs to Typesense **asynchronously** via `@Async` so the HTTP response returns immediately:
 
 ```java
+package org.typesense.full_text_search.controller;
 
 import java.util.Map;
 
 import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 import org.typesense.full_text_search.model.Book;
 import org.typesense.full_text_search.service.BookService;
 import org.typesense.full_text_search.service.TypesenseService;
@@ -967,12 +1088,15 @@ public class BookController {
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(name = "page_size", defaultValue = "100") int pageSize) {
 
-        Page<Book> books = bookService.findAll(page, pageSize);
+        int safePage = Math.max(page, 1);
+        int safePageSize = Math.max(pageSize, 1);
+
+        Page<Book> books = bookService.findAll(safePage, safePageSize);
         return ResponseEntity.ok(Map.of(
                 "count", books.getNumberOfElements(),
                 "total", books.getTotalElements(),
-                "page", page,
-                "page_size", pageSize,
+                "page", safePage,
+                "page_size", safePageSize,
                 "books", books.getContent()
         ));
     }
@@ -1020,6 +1144,7 @@ The update handler uses partial updates, i.e., only non-null fields from the req
 Add this to `controller/SearchController.java`:
 
 ```java
+package org.typesense.full_text_search.controller;
 
 import java.util.Map;
 
@@ -1066,6 +1191,7 @@ public class SearchController {
 And `controller/SyncController.java`:
 
 ```java
+package org.typesense.full_text_search.controller;
 
 import java.time.Instant;
 import java.util.Map;
@@ -1122,34 +1248,128 @@ public class SyncController {
 
 The Typesense API key never appears in the response, it stays safely on the server.
 
-## Step 14: Wire everything together
-
-Add this to `FullTextSearchApplication.java`:
+Add a `/ping` health check endpoint to `controller/HealthController.java`:
 
 ```java
+package org.typesense.full_text_search.controller;
 
-import io.github.cdimascio.dotenv.Dotenv;
+import java.util.Map;
+
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+public class HealthController {
+
+    @GetMapping("/ping")
+    public ResponseEntity<Map<String, String>> ping() {
+        return ResponseEntity.ok(Map.of("message", "pong"));
+    }
+}
+```
+
+## Step 14: Wire everything together
+
+Add this to `config/DatabaseInitializer.java`. It runs before Spring starts, so it can't use `application.properties` and reads the database settings from the system properties that `main()` loads from `.env` instead:
+
+```java
+package org.typesense.full_text_search.config;
+
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.ResultSet;
+import java.sql.Statement;
+
+public class DatabaseInitializer {
+
+    private DatabaseInitializer() {
+    }
+
+    public static void ensureDatabaseExists() {
+        String host = getSetting("DB_HOST");
+        String port = getSetting("DB_PORT");
+        String dbName = getSetting("DB_NAME");
+        String username = getSetting("DB_USER");
+        String password = getSetting("DB_PASSWORD");
+
+        if (host == null || port == null || dbName == null) return;
+
+        String baseUrl = "jdbc:postgresql://" + host + ":" + port + "/postgres";
+
+        try (Connection conn = DriverManager.getConnection(baseUrl, username, password);
+             Statement stmt = conn.createStatement()) {
+
+            ResultSet rs = stmt.executeQuery(
+                    "SELECT 1 FROM pg_database WHERE datname = '" + dbName + "'");
+
+            if (!rs.next()) {
+                stmt.execute("CREATE DATABASE " + dbName);
+                System.out.println("Database '" + dbName + "' created successfully");
+            }
+        } catch (Exception e) {
+            System.err.println("Failed to create database '" + dbName + "': " + e.getMessage());
+        }
+    }
+
+    // .env values are loaded as system properties; fall back to real environment variables
+    private static String getSetting(String key) {
+        String value = System.getProperty(key);
+        return value != null ? value : System.getenv(key);
+    }
+}
+```
+
+Add this to `config/WebConfig.java` to allow cross-origin requests from your frontend:
+
+```java
+package org.typesense.full_text_search.config;
+
+import org.springframework.context.annotation.Configuration;
+import org.springframework.web.servlet.config.annotation.CorsRegistry;
+import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+
+@Configuration
+public class WebConfig implements WebMvcConfigurer {
+
+    @Override
+    public void addCorsMappings(CorsRegistry registry) {
+        registry.addMapping("/**")
+                .allowedOrigins("*")
+                .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
+                .allowedHeaders("Origin", "Content-Type", "Accept", "Authorization")
+                .exposedHeaders("Content-Length");
+    }
+}
+```
+
+Then add this to `FullTextSearchApplication.java`:
+
+```java
+package org.typesense.full_text_search;
+
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.scheduling.annotation.EnableAsync;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.typesense.full_text_search.config.DatabaseInitializer;
 
+import io.github.cdimascio.dotenv.Dotenv;
+
 @SpringBootApplication
 @EnableScheduling
 @EnableAsync
 public class FullTextSearchApplication {
 
-    public static void main(String[] args) {
-        // Load .env variables into System properties
-        Dotenv.configure()
-                .ignoreIfMissing()
-                .systemProperties()
-                .load();
+	public static void main(String[] args) {
+		// Load .env variables into system properties for Spring Boot to use
+		Dotenv dotenv = Dotenv.configure().ignoreIfMissing().load();
+		dotenv.entries().forEach(entry -> System.setProperty(entry.getKey(), entry.getValue()));
 
-        DatabaseInitializer.ensureDatabaseExists();
-        SpringApplication.run(FullTextSearchApplication.class, args);
-    }
+		DatabaseInitializer.ensureDatabaseExists();
+		SpringApplication.run(FullTextSearchApplication.class, args);
+	}
+
 }
 ```
 
@@ -1163,11 +1383,11 @@ public class FullTextSearchApplication {
 ./mvnw spring-boot:run
 ```
 
+If you created the `pom.xml` by hand instead of using Spring Initializr, the project has no Maven wrapper, so run `mvn spring-boot:run` instead.
+
 Expected startup output:
 
 ```plaintext
-Database 'typesense_books' created successfully
-
   .   ____          _            __ _ _
  /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
 ( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
@@ -1177,24 +1397,17 @@ Database 'typesense_books' created successfully
 
  :: Spring Boot ::                (v4.0.5)
 
+Started FullTextSearchApplication in 2.5 seconds (process running for 2.8)
 Initializing Typesense collection 'books'...
 Collection 'books' not found, creating...
 Collection 'books' created successfully
 Typesense collection is empty, will run full sync
 Starting incremental sync since 1970-01-01T00:00:00Z
 No changes to sync
-Initial sync completed at 2026-04-22T04:00:00Z
-Started FullTextSearchApplication in 2.5 seconds
+Initial sync completed at 2026-04-22T04:00:00.401141868Z
 ```
 
 ## Testing the API
-
-**Search** - Typesense handles typos automatically:
-
-```bash
-curl "http://localhost:4000/search?q=harry+potter"
-curl "http://localhost:4000/search?q=tolkein"   # typo - still finds Tolkien
-```
 
 **Create a book** - syncs to Typesense in the background:
 
@@ -1211,6 +1424,13 @@ curl -X POST http://localhost:4000/books \
   }'
 ```
 
+**Search** - Typesense handles typos automatically:
+
+```bash
+curl "http://localhost:4000/search?q=go+programming"
+curl "http://localhost:4000/search?q=kernighen"   # typo - still finds Kernighan
+```
+
 **Trigger a manual sync** (useful after bulk database changes):
 
 ```bash
@@ -1222,7 +1442,8 @@ Response:
 ```json
 {
   "message": "Sync completed",
-  "newSyncTime": "2026-04-22T06:00:00Z",
+  "newSyncTime": "2026-04-22T06:00:00.757282803Z",
+  "syncedAt": "2026-04-22T06:00:00.773473809Z",
   "deletedBooks": 0
 }
 ```
@@ -1237,7 +1458,7 @@ Response:
 
 ```json
 {
-  "lastSyncTime": "2026-04-22T06:00:00Z",
+  "lastSyncTime": "2026-04-22T06:00:00.757282803Z",
   "syncWorkerRunning": true
 }
 ```
