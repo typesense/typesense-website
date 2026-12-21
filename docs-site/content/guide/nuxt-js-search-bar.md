@@ -183,8 +183,6 @@ Let's create the project structure step by step. After each step, we'll show you
     ├── node_modules/
     ├── app/
     │   └── app.vue
-    ├── .gitignore
-    ├── .nuxt/
     ├── nuxt.config.ts
     ├── package-lock.json
     ├── package.json

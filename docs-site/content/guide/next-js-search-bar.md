@@ -184,7 +184,6 @@ Let's create the project structure step by step. After each step, we'll show you
     ├── node_modules/
     ├── pages/
     │   └── index.tsx
-    ├── .gitignore
     ├── next-env.d.ts
     ├── next.config.ts
     ├── package-lock.json
@@ -258,7 +257,6 @@ Let's create the project structure step by step. After each step, we'll show you
     │   └── instantSearchAdapter.ts
     ├── pages/
     │   └── index.tsx
-    ├── .gitignore
     ├── next-env.d.ts
     ├── next.config.ts
     ├── package-lock.json
@@ -321,7 +319,6 @@ Let's create the project structure step by step. After each step, we'll show you
     │   └── instantSearchAdapter.ts
     ├── pages/
     │   └── index.tsx
-    ├── .gitignore
     ├── next-env.d.ts
     ├── next.config.ts
     ├── package-lock.json
@@ -522,7 +519,6 @@ Let's create the project structure step by step. After each step, we'll show you
     │   └── index.tsx
     ├── types/
     │   └── Book.ts
-    ├── .gitignore
     ├── next-env.d.ts
     ├── next.config.ts
     ├── package-lock.json

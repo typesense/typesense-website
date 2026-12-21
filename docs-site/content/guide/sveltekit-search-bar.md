@@ -178,7 +178,6 @@ Let's create the project structure step by step. After each step, we'll show you
    │   │   └── +page.svelte
    │   ├── app.d.ts
    │   └── app.html
-   ├── .gitignore
    ├── package-lock.json
    ├── package.json
    ├── tsconfig.json
@@ -360,7 +359,6 @@ Let's create the project structure step by step. After each step, we'll show you
    │   ├── app.d.ts
    │   └── app.html
    ├── .env
-   ├── .gitignore
    ├── package-lock.json
    ├── package.json
    ├── tsconfig.json

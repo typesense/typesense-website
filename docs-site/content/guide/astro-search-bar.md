@@ -180,7 +180,6 @@ Let's create the project structure step by step. After each step, we'll show you
    ├── src/
    │   └── pages/
    │       └── index.astro
-   ├── .gitignore
    ├── astro.config.mjs
    ├── package-lock.json
    ├── package.json

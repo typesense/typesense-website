@@ -184,7 +184,6 @@ Let's create the project structure step by step. After each step, we'll show you
     │   ├── entry.ssr.tsx
     │   ├── global.css
     │   └── root.tsx
-    ├── .gitignore
     ├── package-lock.json
     ├── package.json
     ├── tsconfig.json
@@ -232,7 +231,6 @@ Let's create the project structure step by step. After each step, we'll show you
     │   ├── global.css
     │   └── root.tsx
     ├── .env
-    ├── .gitignore
     ├── package-lock.json
     ├── package.json
     ├── tsconfig.json
@@ -342,7 +340,6 @@ Let's create the project structure step by step. After each step, we'll show you
     │   ├── global.css
     │   └── root.tsx
     ├── .env
-    ├── .gitignore
     ├── package-lock.json
     ├── package.json
     ├── tsconfig.json

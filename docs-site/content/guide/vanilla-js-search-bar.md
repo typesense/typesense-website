@@ -176,7 +176,6 @@ Let's create the project structure step by step. After each step, we'll show you
     ├── src/
     │   ├── main.js
     │   └── style.css
-    ├── .gitignore
     ├── index.html
     ├── package-lock.json
     └── package.json
@@ -196,7 +195,6 @@ Let's create the project structure step by step. After each step, we'll show you
     │   ├── main.js
     │   ├── style.css
     │   └── typesense.js
-    ├── .gitignore
     ├── index.html
     ├── package-lock.json
     └── package.json
@@ -418,7 +416,6 @@ Let's create the project structure step by step. After each step, we'll show you
     │   ├── main.js
     │   ├── style.css
     │   └── typesense.js
-    ├── .gitignore
     ├── index.html
     ├── package-lock.json
     └── package.json

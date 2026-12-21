@@ -177,7 +177,6 @@ Let's create the project structure step by step. After each step, we'll show you
    ```plaintext
    typesense-react-native-search-bar/
    ├── node_modules/
-   ├── .gitignore
    ├── App.tsx
    ├── app.json
    ├── package-lock.json
@@ -198,7 +197,6 @@ Let's create the project structure step by step. After each step, we'll show you
    ├── components/
    ├── types/
    ├── utils/
-   ├── .gitignore
    ├── App.tsx
    ├── app.json
    ├── package-lock.json
@@ -261,7 +259,6 @@ Let's create the project structure step by step. After each step, we'll show you
    │   └── Book.ts
    ├── utils/
    ├── .env
-   ├── .gitignore
    ├── App.tsx
    ├── app.json
    ├── package.json
@@ -324,7 +321,6 @@ Let's create the project structure step by step. After each step, we'll show you
    ├── utils/
    │   └── typesense.ts
    ├── .env
-   ├── .gitignore
    ├── App.tsx
    ├── app.json
    ├── package.json
@@ -534,7 +530,6 @@ Let's create the project structure step by step. After each step, we'll show you
     ├── utils/
     │   └── typesense.ts
     ├── .env
-    ├── .gitignore
     ├── App.tsx
     ├── app.json
     ├── package.json

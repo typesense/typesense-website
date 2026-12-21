@@ -177,7 +177,6 @@ Let's create the project structure step by step. After each step, we'll show you
    │   ├── App.tsx
    │   ├── index.css
    │   └── index.tsx
-   ├── .gitignore
    ├── index.html
    ├── package-lock.json
    ├── package.json
@@ -205,7 +204,6 @@ Let's create the project structure step by step. After each step, we'll show you
    │   ├── App.tsx
    │   ├── index.css
    │   └── index.tsx
-   ├── .gitignore
    ├── index.html
    ├── package-lock.json
    ├── package.json
@@ -285,7 +283,6 @@ Let's create the project structure step by step. After each step, we'll show you
    │   ├── App.tsx
    │   ├── index.css
    │   └── index.tsx
-   ├── .gitignore
    ├── index.html
    ├── package-lock.json
    ├── package.json
@@ -538,7 +535,6 @@ Let's create the project structure step by step. After each step, we'll show you
    │   ├── App.tsx
    │   ├── index.css
    │   └── index.tsx
-   ├── .gitignore
    ├── index.html
    ├── package-lock.json
    ├── package.json
