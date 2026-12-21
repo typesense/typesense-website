@@ -4,7 +4,7 @@ description: "Build an Angular search UI with Typesense using standalone compone
 
 # Building a Search Bar in Angular
 
-In this guide, you'll learn how to integrate Typesense into an Angular application by building a book search interface from scratch. We'll use Angular 18's standalone components along with `instantsearch.js` connectors and the `typesense-instantsearch-adapter` to wire up a fast, typo-tolerant search experience.
+In this guide, you'll learn how to integrate Typesense into an Angular application by building a book search interface from scratch. We'll use Angular 22's standalone components along with `instantsearch.js` connectors and the `typesense-instantsearch-adapter` to wire up a fast, typo-tolerant search experience.
 
 ## What is Typesense?
 
@@ -23,9 +23,11 @@ What sets Typesense apart:
 
 ## Prerequisites
 
-This guide will use [Angular](https://angular.dev/), a TypeScript-based framework for building web applications.
+This guide will use [Angular](https://angular.dev/) 22, a TypeScript-based framework for building web applications.
 
-Please ensure you have [Node.js](https://nodejs.org/en) and [Docker](https://docs.docker.com/get-docker/) installed on your machine before proceeding. You will need it to run a typesense server locally and load it with some data. This will be used as a backend for this project.
+Please ensure you have [Node.js](https://nodejs.org/en) 24 LTS and [Docker](https://docs.docker.com/get-docker/) installed on your machine before proceeding. You will need it to run a typesense server locally and load it with some data. This will be used as a backend for this project.
+
+Angular 22 supports Node.js `^22.22.3 || ^24.15.0 || ^26.0.0`, and the [source code](https://github.com/typesense/code-samples/tree/master/typesense-angular-search-bar) for this guide pins Node.js 24.24.0 in its `.nvmrc`.
 
 This guide will use a Linux environment, but you can adapt the commands to your operating system.
 
@@ -46,12 +48,12 @@ Once Docker is installed, you can run a Typesense container in the background us
 
   ```bash
   export TYPESENSE_API_KEY=xyz
-    docker run -p 8108:8108 -d \
-      -v"$(pwd)"/typesense-data:/data typesense/typesense:{{ $site.themeConfig.typesenseLatestVersion }} \
-      --data-dir /data \
-      --api-key=$TYPESENSE_API_KEY \
-      --enable-cors \
-      
+  docker run -p 8108:8108 \
+    -v"$(pwd)"/typesense-data:/data typesense/typesense:{{ $site.themeConfig.typesenseLatestVersion }} \
+    --data-dir /data \
+    --api-key=$TYPESENSE_API_KEY \
+    --enable-cors \
+    -d
   ```
 
     </template>
@@ -119,7 +121,7 @@ Now that the collection is set up, we can load the sample dataset.
     gunzip books.jsonl.gz
     ```
 
-3. Load the dataset in to Typesense:
+3. Load the dataset into Typesense:
 
     ```shell
     curl "http://localhost:8108/collections/books/documents/import" \
@@ -128,25 +130,35 @@ Now that the collection is set up, we can load the sample dataset.
           --data-binary @books.jsonl
     ```
 
-You should see a bunch of success messages if the data load is successful.
+You should see a bunch of success messages if the data load is successful, one per book:
+
+```json
+{"success":true}
+{"success":true}
+{"success":true}
+```
 
 Now you're ready to actually build the application.
 
 ## Step 3: Set up your Angular project
 
-Create a new Angular project using the Angular CLI:
+Create a new Angular project using version 22.3.2 of the Angular CLI:
 
 ```shell
-npx @angular/cli@18 new typesense-angular-search-bar --style=css --ssr=false --routing=false
+npx @angular/cli@22.3.2 new typesense-angular-search-bar --style=css --ssr=false --routing=false --zoneless=false --file-name-style-guide=2016 --skip-tests --ai-config=none
 ```
 
-This will scaffold a new Angular 18 project with standalone components (the default in Angular 18).
+This will scaffold a new Angular 22 project with standalone components (the default since Angular 19). A few of these flags matter for this guide:
+
+- `--zoneless=false` keeps `zone.js` and registers zone-based change detection in `src/app/app.config.ts`. The components we'll write rely on it to show new search results.
+- `--file-name-style-guide=2016` keeps the `.component.ts` file names that this guide uses, instead of the shorter `app.ts` style that Angular 22 generates by default.
+- `--skip-tests` and `--ai-config=none` skip the spec files and the AI tool configuration files, which this project doesn't need.
 
 Once your project scaffolding is ready, navigate into the project directory and install the search dependencies:
 
 ```shell
 cd typesense-angular-search-bar
-npm i typesense typesense-instantsearch-adapter instantsearch.js
+npm i typesense@3.3.0 typesense-instantsearch-adapter@3.0.4 instantsearch.js@4.125.0 algoliasearch@5.68.0 zone.js@0.15.1
 ```
 
 Let's go over these dependencies one by one:
@@ -162,9 +174,14 @@ Let's go over these dependencies one by one:
   - This is the key library that acts as a bridge between `instantsearch.js` and our self-hosted Typesense server.
   - Implements the `InstantSearch.js` search client adapter.
   - Translates the `InstantSearch.js` queries to Typesense API calls.
+- **algoliasearch**
+  - A peer dependency of `instantsearch.js`. The app never sends a request to Algolia, since the adapter replaces the search client.
+- **zone.js**
+  - Angular uses it to run change detection after asynchronous work, like a search response coming back.
+  - The CLI scaffolds `zone.js` 0.16, and we pin 0.15.1 to match the source code. Angular 22 supports both.
 
 :::tip Note
-Unlike React or Vue, there is no official `angular-instantsearch` library maintained for Angular 18. Instead, we use the low-level `instantsearch.js` connectors directly, which gives us full control and works perfectly with Angular's standalone components.
+Unlike React or Vue, there is no official `angular-instantsearch` library maintained for Angular 22. Instead, we use the low-level `instantsearch.js` connectors directly, which gives us full control and works perfectly with Angular's standalone components.
 :::
 
 ## Project Structure
@@ -189,6 +206,7 @@ Let's create the project structure step by step. After each step, we'll show you
     │   └── styles.css
     ├── angular.json
     ├── package.json
+    ├── tsconfig.app.json
     └── tsconfig.json
     ```
 
@@ -213,6 +231,8 @@ Let's create the project structure step by step. After each step, we'll show you
     };
     ```
 
+    The source code keeps this file out of Git, since it holds your API key, and ships an `environment.example.ts` template with a placeholder key instead.
+
     Angular supports multiple environment files for different deployment targets. For example, you can create `environment.prod.ts` for production and `environment.local.ts` for local development, each with different Typesense connection details:
 
     ```typescript
@@ -220,7 +240,7 @@ Let's create the project structure step by step. After each step, we'll show you
     export const environment = {
       typesense: {
         apiKey: 'your-search-only-api-key',
-        host: 'xxx.typesense.net',
+        host: 'xxx.a1.typesense.net',
         port: 443,
         protocol: 'https',
         index: 'books',
@@ -245,14 +265,25 @@ Let's create the project structure step by step. After each step, we'll show you
 
     This way, `ng build --configuration production` automatically uses `environment.prod.ts`, while `ng serve` uses the default `environment.ts`. You can add as many configurations as you need (e.g., `staging`, `local`) following the same pattern.
 
-3. Create the `lib` directory and the adapter file:
+3. `instantsearch.js` and the Typesense client ship a few CommonJS modules, and the Angular builder prints a warning for each one when you build. Add this list to the `options` of the `build` target in `angular.json` (under `projects` > `typesense-angular-search-bar` > `architect` > `build`):
+
+    ```json
+    "allowedCommonJsDependencies": [
+      "algoliasearch-helper",
+      "@algolia/events",
+      "typesense",
+      "qs"
+    ]
+    ```
+
+4. Create the `lib` directory and the adapter file:
 
     ```bash
     mkdir -p src/app/lib
     touch src/app/lib/instantsearch-adapter.ts
     ```
 
-4. Copy this code into `src/app/lib/instantsearch-adapter.ts`:
+5. Copy this code into `src/app/lib/instantsearch-adapter.ts`:
 
     ```typescript
     import TypesenseInstantsearchAdapter from 'typesense-instantsearch-adapter';
@@ -290,7 +321,7 @@ Let's create the project structure step by step. After each step, we'll show you
     The browser then opens the connection to Typesense while the page loads. More details [here](/guide/search-ui-components.md#speed-up-the-first-search).
     :::
 
-5. Create the `SearchService` that manages the InstantSearch instance:
+6. Create the `SearchService` that manages the InstantSearch instance:
 
     ```bash
     mkdir -p src/app/services
@@ -324,7 +355,7 @@ Let's create the project structure step by step. After each step, we'll show you
 
     This service is the heart of the search integration. It creates a single `instantsearch` instance that is shared across all components via Angular's dependency injection. The instance is started in the constructor and disposed when the service is destroyed. Being `providedIn: 'root'` ensures there's only one instance across the entire app.
 
-6. Create the types directory and Book interface:
+7. Create the types directory and Book interface:
 
     ```bash
     mkdir -p src/app/types
@@ -345,13 +376,24 @@ Let's create the project structure step by step. After each step, we'll show you
     }
     ```
 
-7. Create the component directories and files:
+8. Create the component directories:
 
     ```bash
+    mkdir -p src/app/components/heading
     mkdir -p src/app/components/search-bar
     mkdir -p src/app/components/book-list
     mkdir -p src/app/components/book-card
+    touch src/app/components/heading/heading.component.css
+    touch src/app/components/search-bar/search-bar.component.css
+    touch src/app/components/book-list/book-list.component.css
+    touch src/app/components/book-card/book-card.component.css
     ```
+
+    Each component points its `styleUrl` at one of these stylesheets, so the files need to exist for the build.
+
+    :::tip Note
+    This walkthrough uses component-scoped CSS for styling. Since CSS is not the focus of this article, you can grab the complete stylesheets from the [source code](https://github.com/typesense/code-samples/tree/master/typesense-angular-search-bar).
+    :::
 
     Your project structure should now look like this:
 
@@ -360,6 +402,7 @@ Let's create the project structure step by step. After each step, we'll show you
     ├── src/
     │   ├── app/
     │   │   ├── components/
+    │   │   │   ├── heading/
     │   │   │   ├── search-bar/
     │   │   │   ├── book-list/
     │   │   │   └── book-card/
@@ -378,24 +421,100 @@ Let's create the project structure step by step. After each step, we'll show you
     │   └── styles.css
     ├── angular.json
     ├── package.json
+    ├── tsconfig.app.json
     └── tsconfig.json
     ```
 
-8. Let's create the `SearchBarComponent`. Add the TypeScript file at `src/app/components/search-bar/search-bar.component.ts`:
-
-    :::tip Note
-    This walkthrough uses component-scoped CSS for styling. Since CSS is not the focus of this article, you can grab the complete stylesheets from the [source code](https://github.com/typesense/code-samples).
-    :::
+9. Let's start with the `HeadingComponent`, which shows the page title and a link to the source code. Add the TypeScript file at `src/app/components/heading/heading.component.ts`:
 
     ```typescript
-    import { Component, NgZone, OnInit, OnDestroy } from '@angular/core';
+    import { Component, ViewEncapsulation, ChangeDetectionStrategy } from '@angular/core';
+
+    @Component({
+      selector: 'app-heading',
+      templateUrl: './heading.component.html',
+      styleUrl: './heading.component.css',
+      changeDetection: ChangeDetectionStrategy.Eager,
+      encapsulation: ViewEncapsulation.None,
+    })
+    export class HeadingComponent {}
+    ```
+
+    Components are standalone by default since Angular 19, so none of the components in this guide set `standalone: true`. Angular 22 also makes `OnPush` the default change detection strategy, and every component here sets `ChangeDetectionStrategy.Eager` to opt back into the classic behavior, where Angular checks the component on every change detection run. `ViewEncapsulation.None` makes this component's styles global instead of scoping them to its own elements.
+
+    Add the template at `src/app/components/heading/heading.component.html`:
+
+    ```html
+    <div class="heading">
+      <h1>Angular Search Bar</h1>
+      <div class="subtitle">
+        powered by
+        <a
+          href="https://typesense.org/"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="typesense"
+        >
+          type<b>sense</b>|
+        </a>
+        &amp;
+        <!-- Angular shield logo -->
+        <svg
+          class="angular-logo"
+          viewBox="0 0 256 272"
+          xmlns="http://www.w3.org/2000/svg"
+        >
+          <path
+            fill="#DD0031"
+            d="M.1 45.522L125.908 0l128.06 45.522-20.6 175.524L125.908 272 18.6 221.046.1 45.522z"
+          />
+          <path
+            fill="#C3002F"
+            d="M255.968 45.522L125.908 0v272l107.41-50.954 20.65-175.524z"
+          />
+          <path
+            fill="#FFF"
+            d="M125.908 31.907L47.47 208.692h29.267l15.78-39.39h66.16l15.78 39.39h29.266L125.908 31.907zm27.21 113.568h-54.42l27.21-65.52 27.21 65.52z"
+          />
+        </svg>
+      </div>
+    </div>
+
+    <a
+      href="https://github.com/typesense/code-samples/tree/master/typesense-angular-search-bar"
+      target="_blank"
+      rel="noopener noreferrer"
+      class="github-link"
+      title="Github repo"
+    >
+      <!-- GitHub icon -->
+      <svg
+        stroke="currentColor"
+        fill="currentColor"
+        stroke-width="0"
+        viewBox="0 0 496 512"
+        height="1em"
+        width="1em"
+        xmlns="http://www.w3.org/2000/svg"
+      >
+        <path
+          d="M165.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6zm-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3zm44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9zM244.8 8C106.1 8 0 113.3 0 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C428.2 457.8 496 362.9 496 252 496 113.3 383.5 8 244.8 8zM97.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1zm-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7zm32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1zm-11.4-14.7c-1.6 1-1.6 3.6 0 5.9 1.6 2.3 4.3 3.3 5.6 2.3 1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2z"
+        ></path>
+      </svg>
+    </a>
+    ```
+
+10. Now let's create the `SearchBarComponent`. Add the TypeScript file at `src/app/components/search-bar/search-bar.component.ts`:
+
+    ```typescript
+    import { Component, NgZone, OnInit, OnDestroy, ChangeDetectionStrategy } from '@angular/core';
     import connectSearchBox from 'instantsearch.js/es/connectors/search-box/connectSearchBox';
     import { SearchService } from '../../services/search.service';
 
     @Component({
       selector: 'app-search-bar',
-      standalone: true,
       templateUrl: './search-bar.component.html',
+      changeDetection: ChangeDetectionStrategy.Eager,
       styleUrl: './search-bar.component.css',
     })
     export class SearchBarComponent implements OnInit, OnDestroy {
@@ -436,7 +555,7 @@ Let's create the project structure step by step. After each step, we'll show you
     }
     ```
 
-    The key concept here is the `connectSearchBox` connector from `instantsearch.js`. Instead of using a pre-built UI component (like React InstantSearch's `<SearchBox>`), we use the low-level connector to get the search state and a `refine` function. The connector's render callback fires whenever the search state changes, and we wrap it in `NgZone.run()` so Angular knows to trigger change detection. On component destroy, we clean up by removing the widget from the search instance.
+    The key concept here is the `connectSearchBox` connector from `instantsearch.js`. Instead of using a pre-built UI component (like React InstantSearch's `<SearchBox>`), we use the low-level connector to get the search state and a `refine` function. The connector's render callback fires whenever the search state changes, and we wrap it in `NgZone.run()` so Angular knows to trigger change detection. Since the component uses the `Eager` strategy, that change detection run picks up the plain `query` property. On component destroy, we clean up by removing the widget from the search instance.
 
     Add the template at `src/app/components/search-bar/search-bar.component.html`:
 
@@ -492,10 +611,10 @@ Let's create the project structure step by step. After each step, we'll show you
 
     The template uses Angular's `@if` control flow (new in Angular 17) to conditionally show the reset button when there's a query. The input binds its value to the `query` property and calls `onSearch()` on every keystroke.
 
-9. Create the `BookListComponent` at `src/app/components/book-list/book-list.component.ts`:
+11. Create the `BookListComponent` at `src/app/components/book-list/book-list.component.ts`:
 
     ```typescript
-    import { Component, NgZone, OnInit, OnDestroy } from '@angular/core';
+    import { Component, NgZone, OnInit, OnDestroy, ChangeDetectionStrategy } from '@angular/core';
     import connectHits from 'instantsearch.js/es/connectors/hits/connectHits';
     import { SearchService } from '../../services/search.service';
     import { BookCardComponent } from '../book-card/book-card.component';
@@ -503,9 +622,9 @@ Let's create the project structure step by step. After each step, we'll show you
 
     @Component({
       selector: 'app-book-list',
-      standalone: true,
       imports: [BookCardComponent],
       templateUrl: './book-list.component.html',
+      changeDetection: ChangeDetectionStrategy.Eager,
       styleUrl: './book-list.component.css',
     })
     export class BookListComponent implements OnInit, OnDestroy {
@@ -555,16 +674,16 @@ Let's create the project structure step by step. After each step, we'll show you
 
     The template uses Angular's `@for` control flow with `track hit.id` for efficient DOM updates when the results list changes.
 
-10. Create the `BookCardComponent` at `src/app/components/book-card/book-card.component.ts`:
+12. Create the `BookCardComponent` at `src/app/components/book-card/book-card.component.ts`:
 
     ```typescript
-    import { Component, Input } from '@angular/core';
+    import { Component, Input, ChangeDetectionStrategy } from '@angular/core';
     import { Book } from '../../types/book';
 
     @Component({
       selector: 'app-book-card',
-      standalone: true,
       templateUrl: './book-card.component.html',
+      changeDetection: ChangeDetectionStrategy.Eager,
       styleUrl: './book-card.component.css',
     })
     export class BookCardComponent {
@@ -627,25 +746,25 @@ Let's create the project structure step by step. After each step, we'll show you
     </div>
     ```
 
-11. Finally, update the root `AppComponent` to bring everything together. Replace the contents of `src/app/app.component.ts`:
+13. Finally, update the root `AppComponent` to bring everything together. Replace the contents of `src/app/app.component.ts`:
 
     ```typescript
-    import { Component } from '@angular/core';
+    import { Component, ChangeDetectionStrategy } from '@angular/core';
     import { HeadingComponent } from './components/heading/heading.component';
     import { SearchBarComponent } from './components/search-bar/search-bar.component';
     import { BookListComponent } from './components/book-list/book-list.component';
 
     @Component({
       selector: 'app-root',
-      standalone: true,
       imports: [HeadingComponent, SearchBarComponent, BookListComponent],
       templateUrl: './app.component.html',
+      changeDetection: ChangeDetectionStrategy.Eager,
       styleUrl: './app.component.css',
     })
     export class AppComponent {}
     ```
 
-    And `src/app/app.component.html`:
+    Replace the contents of `src/app/app.component.html`:
 
     ```html
     <div class="app-container">
@@ -657,7 +776,54 @@ Let's create the project structure step by step. After each step, we'll show you
 
     Notice how the root component simply composes the child components. Unlike React InstantSearch where you wrap components in an `<InstantSearch>` provider, in Angular the `SearchService` handles the shared search instance via dependency injection. All components that inject `SearchService` automatically share the same InstantSearch instance.
 
-12. Run the application:
+    The CLI's `src/main.ts` bootstraps a class called `App`, so replace its contents to bootstrap `AppComponent` instead:
+
+    ```typescript
+    import { bootstrapApplication } from '@angular/platform-browser';
+    import { appConfig } from './app/app.config';
+    import { AppComponent } from './app/app.component';
+
+    bootstrapApplication(AppComponent, appConfig).catch((err) =>
+      console.error(err),
+    );
+    ```
+
+    The CLI's `src/app/app.config.ts` also registers browser error listeners, which this project leaves out. Replace its contents:
+
+    ```typescript
+    import { ApplicationConfig, provideZoneChangeDetection } from '@angular/core';
+
+    export const appConfig: ApplicationConfig = {
+      providers: [provideZoneChangeDetection({ eventCoalescing: true })],
+    };
+    ```
+
+    Then replace the contents of `src/index.html`, which sets the page title and description:
+
+    ```html
+    <!doctype html>
+    <html lang="en">
+      <head>
+        <meta charset="utf-8" />
+        <title>Angular Search Bar</title>
+        <base href="/" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta name="description" content="Search through our collection of books" />
+        <link rel="icon" type="image/png" href="favicon.png" />
+      </head>
+      <body>
+        <app-root></app-root>
+      </body>
+    </html>
+    ```
+
+    The page loads its favicon from `public/`. Download it from the source code:
+
+    ```bash
+    curl -o public/favicon.png https://raw.githubusercontent.com/typesense/code-samples/master/typesense-angular-search-bar/public/favicon.png
+    ```
+
+14. Run the application:
 
     ```bash
     npm start
@@ -681,7 +847,7 @@ Here's the complete source code for this project on GitHub:
 
 ## Related Examples
 
-Here's another related example that shows you how to build a search bar in a Angular application:
+Here's another related example that shows you how to build a search bar in an Angular application:
 
 [Guitar Chords Search with Angular](https://github.com/typesense/showcase-guitar-chords-search-angular/tree/master)
 
