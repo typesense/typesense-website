@@ -358,6 +358,9 @@ Let's create the project structure step by step. After each step, we'll show you
          placeholderTextColor="#9ca3af"
          value={query}
          onChangeText={refine}
+         autoCapitalize="none"
+         autoCorrect={false}
+         spellCheck={false}
        />
      );
    };
@@ -396,11 +399,11 @@ Let's create the project structure step by step. After each step, we'll show you
            resizeMode="cover"
          />
          <View style={styles.cardContent}>
-           <Text style={styles.title} numberOfLines={2}>
+           <Text style={styles.title} numberOfLines={3}>
              {book.title}
            </Text>
            <Text style={styles.authors} numberOfLines={1}>
-             {book.authors.join(", ")}
+             {book.authors.map((author) => author.trim()).join(", ")}
            </Text>
            <Text style={styles.year}>{book.publication_year}</Text>
            <View style={styles.ratingContainer}>
@@ -409,7 +412,7 @@ Let's create the project structure step by step. After each step, we'll show you
              </Text>
              <Text style={styles.ratingText}>
                {book.average_rating?.toFixed(1)} (
-               {book.ratings_count?.toLocaleString()} ratings)
+               {book.ratings_count?.toLocaleString("en-US")} ratings)
              </Text>
            </View>
          </View>
@@ -431,7 +434,7 @@ Let's create the project structure step by step. After each step, we'll show you
      },
      bookImage: {
        width: "100%",
-       height: 200,
+       aspectRatio: 2 / 3,
        borderTopLeftRadius: 12,
        borderTopRightRadius: 12,
      },
