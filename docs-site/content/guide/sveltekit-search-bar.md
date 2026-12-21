@@ -25,7 +25,7 @@ Why developers choose Typesense:
 
 This guide will use [SvelteKit](https://svelte.dev/docs/kit), a framework for rapidly developing robust, performant web applications using Svelte.
 
-Please ensure you have [Node.js](https://nodejs.org/en) and [Docker](https://docs.docker.com/get-docker/) installed on your machine before proceeding. You will need it to run a typesense server locally and load it with some data. This will be used as a backend for this project.
+Please ensure you have [Node.js](https://nodejs.org/en) (version `^22.22.2 || ^24.15.0 || >=26.0.0`) and [Docker](https://docs.docker.com/get-docker/) installed on your machine before proceeding. You will need it to run a typesense server locally and load it with some data. This will be used as a backend for this project.
 
 This guide will use a Linux environment, but you can adapt the commands to your operating system.
 
@@ -137,17 +137,17 @@ Now you're ready to actually build the application.
 Create a new SvelteKit project using this command:
 
 ```shell
-npx sv create typesense-sveltekit-search-app
+npx sv@0.17.1 create --template minimal --types ts --no-add-ons --install npm typesense-sveltekit-search-app
 ```
 
-Select the minimal template with TypeScript support when prompted.
+This creates a project from the minimal SvelteKit template with TypeScript support.
 
 Once your project scaffolding is ready, navigate to the project directory and install these three dependencies that will help you with implementing the search functionality:
 
 ```shell
 cd typesense-sveltekit-search-app
 npm install
-npm i typesense typesense-instantsearch-adapter instantsearch.js
+npm i typesense@3.3.0 typesense-instantsearch-adapter@3.0.4 instantsearch.js@4.125.0
 ```
 
 Let's go over these dependencies one by one:
@@ -173,21 +173,29 @@ Let's create the project structure step by step. After each step, we'll show you
 
    ```plaintext
    typesense-sveltekit-search-app/
+   ├── node_modules/
    ├── src/
    │   ├── lib/
+   │   │   ├── assets/
+   │   │   │   └── favicon.svg
+   │   │   └── index.ts
    │   ├── routes/
    │   │   ├── +layout.svelte
    │   │   └── +page.svelte
    │   ├── app.d.ts
    │   └── app.html
    ├── static/
+   │   └── robots.txt
+   ├── .gitignore
+   ├── .npmrc
+   ├── package-lock.json
    ├── package.json
-   ├── svelte.config.js
+   ├── README.md
    ├── tsconfig.json
    └── vite.config.ts
    ```
 
-2. Create an environment file in the project root:
+2. Create a `.env` file in the project root:
 
    ```shell
    PUBLIC_TYPESENSE_API_KEY=xyz
@@ -202,27 +210,27 @@ Let's create the project structure step by step. After each step, we'll show you
 
    ```typescript
    import {
-     PUBLIC_TYPESENSE_API_KEY,
-     PUBLIC_TYPESENSE_HOST,
-     PUBLIC_TYPESENSE_PORT,
-     PUBLIC_TYPESENSE_PROTOCOL,
+   	PUBLIC_TYPESENSE_API_KEY,
+   	PUBLIC_TYPESENSE_HOST,
+   	PUBLIC_TYPESENSE_PORT,
+   	PUBLIC_TYPESENSE_PROTOCOL
    } from '$env/static/public';
    import TypesenseInstantsearchAdapter from 'typesense-instantsearch-adapter';
 
    export const typesenseInstantSearchAdapter = new TypesenseInstantsearchAdapter({
-     server: {
+   	server: {
        apiKey: PUBLIC_TYPESENSE_API_KEY || 'xyz',
-       nodes: [
-         {
-           host: PUBLIC_TYPESENSE_HOST || 'localhost',
-           port: parseInt(PUBLIC_TYPESENSE_PORT || '8108'),
-           protocol: PUBLIC_TYPESENSE_PROTOCOL || 'http',
-         },
-       ],
-     },
-     additionalSearchParameters: {
-       query_by: 'title,authors',
-     },
+   		nodes: [
+   			{
+   				host: PUBLIC_TYPESENSE_HOST || 'localhost',
+   				port: parseInt(PUBLIC_TYPESENSE_PORT || '8108'),
+   				protocol: PUBLIC_TYPESENSE_PROTOCOL || 'http'
+   			}
+   		]
+   	},
+   	additionalSearchParameters: {
+   		query_by: 'title,authors'
+   	}
    });
    ```
 
@@ -250,67 +258,78 @@ Let's create the project structure step by step. After each step, we'll show you
    import type { Book } from './types';
 
    export class SearchService {
-     hits = $state<Book[]>([]);
-     query = $state('');
-     loading = $state(false);
-     hasSearched = $state(false);
-     nbHits = $state(0);
+   	hits = $state<Book[]>([]);
+   	query = $state('');
+   	loading = $state(false);
+   	hasSearched = $state(false);
+   	nbHits = $state(0);
 
-     private searchInstance: any;
-     private refineFn: (value: string) => void = () => {};
+   	private searchInstance: any;
+   	private searchBoxWidget: any;
+   	private hitsWidget: any;
+   	private statsWidget: any;
+   	private refineFn: (val: string) => void = () => {};
 
-     constructor() {
-       if (typeof window !== 'undefined') {
-         this.searchInstance = instantsearch({
-           indexName: 'books',
-           searchClient: typesenseInstantSearchAdapter.searchClient,
-           future: {
-             preserveSharedStateOnUnmount: true,
-           },
-         });
-       }
-     }
+   	constructor() {
+   		if (typeof window !== 'undefined') {
+   			this.searchInstance = instantsearch({
+   				indexName: 'books',
+   				searchClient: typesenseInstantSearchAdapter.searchClient,
+   				future: {
+   					preserveSharedStateOnUnmount: true
+   				}
+   			});
+   		}
+   	}
 
-     start() {
-       if (typeof window === 'undefined' || !this.searchInstance) return;
+   	start() {
+   		if (typeof window === 'undefined' || !this.searchInstance) return;
 
-       const searchBoxWidget = connectSearchBox(({ query, refine }) => {
-         this.query = query;
-         this.refineFn = refine;
-       })({});
+   		const searchBoxConnector = connectSearchBox((renderOptions) => {
+   			this.query = renderOptions.query;
+   			this.refineFn = renderOptions.refine;
+   		});
 
-       const hitsWidget = connectHits(({ hits }) => {
-         this.hits = hits as unknown as Book[];
-         this.hasSearched = true;
-       })({});
+   		const hitsConnector = connectHits((renderOptions) => {
+   			this.hits = renderOptions.hits as unknown as Book[];
+   			this.hasSearched = true;
+   		});
 
-       const statsWidget = connectStats(({ nbHits }) => {
-         this.nbHits = nbHits;
-       })({});
+   		const statsConnector = connectStats((renderOptions) => {
+   			this.nbHits = renderOptions.nbHits;
+   		});
 
-       this.searchInstance.addWidgets([
-         configure({ hitsPerPage: 12 }),
-         searchBoxWidget,
-         statsWidget,
-         hitsWidget,
-       ]);
+   		this.searchBoxWidget = searchBoxConnector({});
+   		this.hitsWidget = hitsConnector({});
+   		this.statsWidget = statsConnector({});
 
-       this.searchInstance.on('render', () => {
-         const status = this.searchInstance.status;
-         const helperLoading = this.searchInstance.helper?.state?.loading;
-         this.loading = status === 'loading' || status === 'stalled' || !!helperLoading;
-       });
+   		this.searchInstance.addWidgets([
+   			configure({ hitsPerPage: 12 }),
+   			this.searchBoxWidget,
+   			this.statsWidget,
+   			this.hitsWidget
+   		]);
 
-       this.searchInstance.start();
-     }
+   		this.searchInstance.on('render', () => {
+   			const status = this.searchInstance.status;
+   			const helperLoading = this.searchInstance.helper?.state?.loading;
+   			this.loading = status === 'loading' || status === 'stalled' || !!helperLoading;
+   		});
 
-     refine(value: string) {
-       this.refineFn(value);
-     }
+   		this.searchInstance.start();
+   	}
 
-     destroy() {
-       this.searchInstance?.dispose();
-     }
+   	refine(value: string) {
+   		if (typeof window !== 'undefined' && this.refineFn) {
+   			this.refineFn(value);
+   		}
+   	}
+
+   	destroy() {
+   		if (typeof window !== 'undefined' && this.searchInstance) {
+   			this.searchInstance.dispose();
+   		}
+   	}
    }
    ```
 
@@ -323,6 +342,9 @@ Let's create the project structure step by step. After each step, we'll show you
    touch src/lib/components/SearchBar.svelte
    touch src/lib/components/BookList.svelte
    touch src/lib/components/BookCard.svelte
+   touch src/lib/components/Heading.svelte
+   touch src/lib/components/GithubIcon.svelte
+   touch src/lib/components/SvelteLogo.svelte
    touch src/lib/types.ts
    ```
 
@@ -332,18 +354,32 @@ Let's create the project structure step by step. After each step, we'll show you
    typesense-sveltekit-search-app/
    ├── src/
    │   ├── lib/
+   │   │   ├── assets/
+   │   │   │   └── favicon.svg
    │   │   ├── components/
    │   │   │   ├── BookCard.svelte
    │   │   │   ├── BookList.svelte
-   │   │   │   └── SearchBar.svelte
+   │   │   │   ├── GithubIcon.svelte
+   │   │   │   ├── Heading.svelte
+   │   │   │   ├── SearchBar.svelte
+   │   │   │   └── SvelteLogo.svelte
+   │   │   ├── index.ts
    │   │   ├── instantSearchAdapter.ts
    │   │   ├── searchService.svelte.ts
    │   │   └── types.ts
-   │   └── routes/
-   │       ├── +page.svelte
-   │       └── +page.ts
+   │   ├── routes/
+   │   │   ├── +layout.svelte
+   │   │   └── +page.svelte
+   │   ├── app.d.ts
+   │   └── app.html
+   ├── static/
+   │   └── robots.txt
+   ├── .env
+   ├── .gitignore
+   ├── .npmrc
+   ├── package-lock.json
    ├── package.json
-   ├── svelte.config.js
+   ├── README.md
    ├── tsconfig.json
    └── vite.config.ts
    ```
@@ -351,7 +387,7 @@ Let's create the project structure step by step. After each step, we'll show you
 6. Create the search bar component in `src/lib/components/SearchBar.svelte`:
 
    :::tip Note
-   Since CSS is not the focus of this article, you can grab the complete stylesheets and presentational components from the [source code](https://github.com/typesense/code-samples/tree/master/typesense-sveltekit-search-app).
+   Since CSS is not the focus of this article, we've left the `<style>` blocks out of the components below. You can grab the complete stylesheets from the [source code](https://github.com/typesense/code-samples/tree/master/typesense-sveltekit-search-app).
    :::
 
    ```html
@@ -362,32 +398,37 @@ Let's create the project structure step by step. After each step, we'll show you
        searchService: Pick<SearchService, 'query' | 'refine'>;
      }
 
-     let { searchService }: Props = $props();
-     let inputValue = $state('');
+   	let { searchService }: Props = $props();
 
-     $effect(() => {
-       inputValue = searchService.query;
-     });
+   	let inputValue = $state('');
 
-     function handleInput(event: Event) {
-       inputValue = (event.target as HTMLInputElement).value;
-       searchService.refine(inputValue);
-     }
+   	$effect(() => {
+   		inputValue = searchService.query;
+   	});
 
-     function handleSubmit(event: Event) {
-       event.preventDefault();
-       searchService.refine(inputValue);
-     }
+   	function handleInput(e: Event) {
+   		const val = (e.target as HTMLInputElement).value;
+   		inputValue = val;
+   		searchService.refine(val);
+   	}
+
+   	function handleSubmit(e: Event) {
+   		e.preventDefault();
+   		searchService.refine(inputValue);
+   	}
    </script>
 
-   <form onsubmit={handleSubmit}>
-     <input
-       type="search"
-       placeholder="Search by title or author..."
-       value={inputValue}
-       oninput={handleInput}
-     />
-   </form>
+   <div class="searchContainer">
+   	<form class="searchForm" onsubmit={handleSubmit}>
+   		<input
+   			type="search"
+   			placeholder="Search by title or author..."
+   			class="searchInput"
+   			value={inputValue}
+   			oninput={handleInput}
+   		/>
+   	</form>
+   </div>
    ```
 
    The `$effect` block keeps the local input synchronized with InstantSearch, while `oninput` refines the results as the user types.
@@ -396,44 +437,44 @@ Let's create the project structure step by step. After each step, we'll show you
 
    ```html
    <script lang="ts">
-     import type { SearchService } from '../searchService.svelte';
+   	import type { SearchService } from '../searchService.svelte';
      import BookCard from './BookCard.svelte';
 
      interface Props {
        searchService: Pick<SearchService, 'hits' | 'loading' | 'hasSearched' | 'nbHits'>;
      }
 
-     let { searchService }: Props = $props();
+   	let { searchService }: Props = $props();
 
-     function resultsText(nbHits: number) {
-       if (nbHits > 1) return `${nbHits.toLocaleString()} results found`;
-       if (nbHits === 1) return '1 result found';
-       return 'No results found';
-     }
+   	function resultsText(nbHits: number) {
+   		if (nbHits > 1) return `${nbHits.toLocaleString()} results found`;
+   		if (nbHits === 1) return '1 result found';
+   		return 'No results found';
+   	}
    </script>
 
    {#if searchService.hasSearched}
-     <div>{resultsText(searchService.nbHits)}</div>
+   	<div class="resultsCount">{resultsText(searchService.nbHits)}</div>
    {/if}
 
    {#if searchService.loading}
-     <div>
-       <div class="spinner"></div>
-       <p>Searching...</p>
-     </div>
+   	<div class="loadingContainer">
+   		<div class="spinner"></div>
+   		<p>Searching...</p>
+   	</div>
    {:else if !searchService.hasSearched}
-     <div>Loading search client...</div>
+   	<div class="emptyState">Loading search client...</div>
    {:else if searchService.hits.length === 0}
-     <div>
-       <h3>No books found</h3>
-       <p>Try adjusting your search or try different keywords.</p>
-     </div>
+   	<div class="emptyState">
+   		<h3>No books found</h3>
+   		<p>Try adjusting your search or try different keywords.</p>
+   	</div>
    {:else}
-     <div class="bookList">
-       {#each searchService.hits as book (book.objectID || book.id)}
-         <BookCard {book} />
-       {/each}
-     </div>
+   	<div class="bookList">
+   		{#each searchService.hits as book (book.objectID || book.id)}
+   			<BookCard {book} />
+   		{/each}
+   	</div>
    {/if}
    ```
 
@@ -443,31 +484,37 @@ Let's create the project structure step by step. After each step, we'll show you
 
    ```html
    <script lang="ts">
-     import type { Book } from '../types';
+   	import type { Book } from '../types';
 
-     let { book }: { book: Book } = $props();
+   	interface Props {
+   		book: Book;
+   	}
+
+   	let { book }: Props = $props();
    </script>
 
-   <article class="bookCard">
+   <div class="bookCard">
      {#if book.image_url}
-       <img src={book.image_url} alt={`Cover of ${book.title}`} />
-     {/if}
-
-     <div>
-       <h3>{book.title}</h3>
-       <p>{book.authors?.join(', ') || 'Unknown Author'}</p>
-       <div>
-         <span>{'★'.repeat(Math.round(book.average_rating || 0))}</span>
-         <span>
-           {book.average_rating?.toFixed(1) || '0'}
-           ({book.ratings_count?.toLocaleString() || 0} ratings)
-         </span>
+       <div class="bookImageContainer">
+         <img src={book.image_url} alt={`Cover of ${book.title}`} class="bookImage" />
        </div>
-       {#if book.publication_year}
-         <p>Published: {book.publication_year}</p>
-       {/if}
-     </div>
-   </article>
+     {/if}
+   	<div class="bookInfo">
+   		<h3 class="bookTitle">{book.title}</h3>
+   		<p class="bookAuthor">{book.authors?.join(', ') || 'Unknown Author'}</p>
+   		<div class="ratingContainer">
+   			<span class="starRating">
+   				{'★'.repeat(Math.round(book.average_rating || 0))}
+   			</span>
+   			<span class="ratingText">
+   				{book.average_rating?.toFixed(1) || '0'} ({book.ratings_count?.toLocaleString() || 0} ratings)
+   			</span>
+   		</div>
+   		{#if book.publication_year}
+   			<p class="bookYear">Published: {book.publication_year}</p>
+   		{/if}
+   	</div>
+   </div>
    ```
 
    This component displays each book's cover, title, author, rating count and publication year.
@@ -487,14 +534,113 @@ Let's create the project structure step by step. After each step, we'll show you
    };
    ```
 
-10. Finally, update `src/routes/+page.svelte` to use these components:
+10. Now let's add the page heading, which uses a GitHub icon and the Svelte logo. Add the GitHub icon to `src/lib/components/GithubIcon.svelte`:
 
     ```html
     <script lang="ts">
-      import { onDestroy, onMount } from 'svelte';
-      import BookList from '$lib/components/BookList.svelte';
-      import SearchBar from '$lib/components/SearchBar.svelte';
+      let { ...props } = $props();
+    </script>
+
+    <svg
+      stroke="currentColor"
+      fill="currentColor"
+      stroke-width="0"
+      viewBox="0 0 496 512"
+      height="1em"
+      width="1em"
+      xmlns="http://www.w3.org/2000/svg"
+      {...props}
+    >
+      <path d="M165.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6zm-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3zm44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9zM244.8 8C106.1 8 0 113.3 0 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C428.2 457.8 496 362.9 496 252 496 113.3 383.5 8 244.8 8zM97.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1zm-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7zm32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1zm-11.4-14.7c-1.6 1-1.6 3.6 0 5.9 1.6 2.3 4.3 3.3 5.6 2.3 1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2z"></path>
+    </svg>
+    ```
+
+    Add the Svelte logo to `src/lib/components/SvelteLogo.svelte`:
+
+    ```html
+    <script lang="ts">
+      let { ...props } = $props();
+    </script>
+
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 107 128"
+      height="1.25em"
+      width="1.25em"
+      {...props}
+    >
+      <title>svelte-logo</title>
+      <path d="M94.157 22.819c-10.4-14.885-30.94-19.297-45.792-9.835L22.282 29.608A29.92 29.92 0 0 0 8.764 49.65a31.5 31.5 0 0 0 3.108 20.231 30 30 0 0 0-4.477 11.183 31.9 31.9 0 0 0 5.448 24.116c10.402 14.887 30.942 19.297 45.791 9.835l26.083-16.624A29.92 29.92 0 0 0 98.235 78.35a31.53 31.53 0 0 0-3.105-20.232 30 30 0 0 0 4.474-11.182 31.88 31.88 0 0 0-5.447-24.116" fill="#ff3e00"/>
+      <path d="M45.817 106.582a20.72 20.72 0 0 1-22.237-8.243 19.17 19.17 0 0 1-3.277-14.503 18 18 0 0 1 .624-2.435l.49-1.498 1.337.981a33.6 33.6 0 0 0 10.203 5.098l.97.294-.09.968a5.85 5.85 0 0 0 1.052 3.878 6.24 6.24 0 0 0 6.695 2.485 5.8 5.8 0 0 0 1.603-.704L69.27 76.28a5.43 5.43 0 0 0 2.45-3.631 5.8 5.8 0 0 0-.987-4.371 6.24 6.24 0 0 0-6.698-2.487 5.7 5.7 0 0 0-1.6.704l-9.953 6.345a19 19 0 0 1-5.296 2.326 20.72 20.72 0 0 1-22.237-8.243 19.17 19.17 0 0 1-3.277-14.502 17.99 17.99 0 0 1 8.13-12.052l26.081-16.623a19 19 0 0 1 5.3-2.329 20.72 20.72 0 0 1 22.237 8.243 19.17 19.17 0 0 1 3.277 14.503 18 18 0 0 1-.624 2.435l-.49 1.498-1.337-.98a33.6 33.6 0 0 0-10.203-5.1l-.97-.294.09-.968a5.86 5.86 0 0 0-1.052-3.878 6.24 6.24 0 0 0-6.696-2.485 5.8 5.8 0 0 0-1.602.704L37.73 51.72a5.42 5.42 0 0 0-2.449 3.63 5.79 5.79 0 0 0 .986 4.372 6.24 6.24 0 0 0 6.698 2.486 5.8 5.8 0 0 0 1.602-.704l9.952-6.342a19 19 0 0 1 5.295-2.328 20.72 20.72 0 0 1 22.237 8.242 19.17 19.17 0 0 1 3.277 14.503 18 18 0 0 1-8.13 12.053l-26.081 16.622a19 19 0 0 1-5.3 2.328" fill="#fff"/>
+    </svg>
+    ```
+
+    Then create the `Heading` component in `src/lib/components/Heading.svelte`:
+
+    ```html
+    <script lang="ts">
+      import GithubIcon from './GithubIcon.svelte';
+      import SvelteLogo from './SvelteLogo.svelte';
+    </script>
+
+    <div class="Heading">
+      <h1>SvelteKit Search Bar</h1>
+      <div class="powered-by">
+        powered by{' '}
+        <a
+          href="https://typesense.org/"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="typesense"
+        >
+          type<b>sense</b>|
+        </a>{' '}
+        & <span class="sveltejs-brand"><SvelteLogo class="svelteLogo" /> SvelteKit</span>
+      </div>
+    </div>
+
+    <a
+      href="https://github.com/typesense/code-samples/tree/master/typesense-sveltekit-search-app"
+      target="_blank"
+      rel="noopener noreferrer"
+      class="githubLink"
+      title="Github repo"
+    >
+      <GithubIcon />
+    </a>
+    ```
+
+11. Replace the contents of `src/routes/+layout.svelte`:
+
+    ```html
+    <script lang="ts">
+    	import './layout.css';
+
+    	let { children } = $props();
+    </script>
+
+    <svelte:head>
+    	<link rel="icon" type="image/png" href="/favicon.png" />
+    </svelte:head>
+    {@render children()}
+    ```
+
+    The layout imports a global stylesheet and loads a favicon from `static/`. Create the stylesheet as an empty file (the source code's version sets up Tailwind CSS) and download the favicon from the source code:
+
+    ```bash
+    touch src/routes/layout.css
+    curl -o static/favicon.png https://raw.githubusercontent.com/typesense/code-samples/master/typesense-sveltekit-search-app/static/favicon.png
+    ```
+
+12. Finally, update `src/routes/+page.svelte` to use these components:
+
+    ```html
+    <script lang="ts">
+      import { onMount, onDestroy } from 'svelte';
       import { SearchService } from '$lib/searchService.svelte';
+      import Heading from '$lib/components/Heading.svelte';
+      import SearchBar from '$lib/components/SearchBar.svelte';
+      import BookList from '$lib/components/BookList.svelte';
 
       const searchService = new SearchService();
 
@@ -507,9 +653,21 @@ Let's create the project structure step by step. After each step, we'll show you
       });
     </script>
 
-    <h1>SvelteKit Search Bar</h1>
-    <SearchBar {searchService} />
-    <BookList {searchService} />
+    <svelte:head>
+      <title>SvelteKit Search Bar</title>
+      <meta
+        name="description"
+        content="Search through our collection of books"
+      />
+    </svelte:head>
+
+    <div class="min-h-screen bg-gray-50 py-8 px-4">
+      <div class="max-w-7xl mx-auto">
+        <Heading />
+        <SearchBar {searchService} />
+        <BookList {searchService} />
+      </div>
+    </div>
     ```
 
     Since InstantSearch.js runs in the browser, disable server-side rendering for this route in `src/routes/+page.ts`:
@@ -520,13 +678,13 @@ Let's create the project structure step by step. After each step, we'll show you
 
     This page creates the search service, starts it when the component mounts and disposes it when the component is destroyed.
 
-11. Run the application:
+13. Run the application:
 
     ```bash
     npm run dev
     ```
 
-    This will start the development server and open your default browser to [http://localhost:5173](http://localhost:5173). You should see the search interface with the book search results.
+    This will start the development server. Open [http://localhost:5173](http://localhost:5173) in your browser and you should see the search interface with the book search results.
 
 You've successfully built a search interface with SvelteKit and Typesense!
 
