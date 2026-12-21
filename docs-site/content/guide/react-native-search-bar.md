@@ -592,10 +592,17 @@ You've successfully built a mobile search interface with React Native and Typese
 
 ## Final Output
 
-Here's how the final output should look like on a mobile device:
+Here's how the final output should look like on Android and iOS:
 
-<div style="text-align: center; margin: 20px 0;">
-  <img src="~@images/react-native-search-bar/final-output.png" alt="React Native Search Bar Final Output" style="max-width: 300px; height: auto; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.3);" />
+<div style="display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 24px; margin: 20px 0;">
+  <figure style="margin: 0; text-align: center;">
+    <img src="~@images/react-native-search-bar/final-output-android.png" alt="React Native Search Bar Final Output on Android" style="width: 270px; max-width: 100%; height: auto; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.3);" />
+    <figcaption style="margin-top: 8px;">Android</figcaption>
+  </figure>
+  <figure style="margin: 0; text-align: center;">
+    <img src="~@images/react-native-search-bar/final-output-ios.png" alt="React Native Search Bar Final Output on iOS" style="width: 270px; max-width: 100%; height: auto; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.3);" />
+    <figcaption style="margin-top: 8px;">iOS</figcaption>
+  </figure>
 </div>
 
 ## Source Code
