@@ -355,7 +355,7 @@ Let's create the project structure step by step. After each step, we'll show you
        <TextInput
          style={styles.searchInput}
          placeholder="Search books..."
-         placeholderTextColor="#999"
+         placeholderTextColor="#9ca3af"
          value={query}
          onChangeText={refine}
        />
@@ -364,8 +364,10 @@ Let's create the project structure step by step. After each step, we'll show you
 
    const styles = StyleSheet.create({
      searchInput: {
-       backgroundColor: "#444",
-       color: "white",
+       backgroundColor: "#ffffff",
+       color: "#111827",
+       borderWidth: 1,
+       borderColor: "#e5e7eb",
        padding: 15,
        borderRadius: 8,
        marginHorizontal: 20,
@@ -401,6 +403,15 @@ Let's create the project structure step by step. After each step, we'll show you
              {book.authors.join(", ")}
            </Text>
            <Text style={styles.year}>{book.publication_year}</Text>
+           <View style={styles.ratingContainer}>
+             <Text style={styles.stars}>
+               {"★".repeat(Math.round(book.average_rating || 0))}
+             </Text>
+             <Text style={styles.ratingText}>
+               {book.average_rating?.toFixed(1)} (
+               {book.ratings_count?.toLocaleString()} ratings)
+             </Text>
+           </View>
          </View>
        </View>
      );
@@ -408,15 +419,15 @@ Let's create the project structure step by step. After each step, we'll show you
 
    const styles = StyleSheet.create({
      card: {
-       backgroundColor: "#333",
+       backgroundColor: "#ffffff",
        borderRadius: 12,
        margin: 8,
        width: Dimensions.get("window").width / 2 - 24,
        shadowColor: "#000",
        shadowOffset: { width: 0, height: 2 },
-       shadowOpacity: 0.3,
+       shadowOpacity: 0.1,
        shadowRadius: 4,
-       elevation: 5,
+       elevation: 3,
      },
      bookImage: {
        width: "100%",
@@ -425,22 +436,36 @@ Let's create the project structure step by step. After each step, we'll show you
        borderTopRightRadius: 12,
      },
      cardContent: {
+       flex: 1,
        padding: 12,
      },
      title: {
        fontSize: 16,
        fontWeight: "bold",
-       color: "white",
+       color: "#111827",
        marginBottom: 4,
      },
      authors: {
        fontSize: 14,
-       color: "#ccc",
+       color: "#4b5563",
        marginBottom: 4,
      },
      year: {
        fontSize: 12,
-       color: "#999",
+       color: "#6b7280",
+     },
+     ratingContainer: {
+       marginTop: "auto",
+       paddingTop: 8,
+     },
+     stars: {
+       fontSize: 14,
+       color: "#f59e0b",
+     },
+     ratingText: {
+       fontSize: 12,
+       color: "#4b5563",
+       marginTop: 2,
      },
    });
    ```
@@ -494,7 +519,7 @@ Let's create the project structure step by step. After each step, we'll show you
             <View style={styles.grid}>
               <BookList />
             </View>
-            <StatusBar style="auto" />
+            <StatusBar style="dark" />
           </ScrollView>
         </View>
       );
@@ -513,7 +538,7 @@ Let's create the project structure step by step. After each step, we'll show you
     const styles = StyleSheet.create({
       container: {
         flex: 1,
-        backgroundColor: "#222",
+        backgroundColor: "#f9fafb",
       },
       grid: {
         flexDirection: "row",
