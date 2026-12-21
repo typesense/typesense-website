@@ -99,7 +99,7 @@ Create the project and add dependencies:
 mkdir typesense-deno-hono-search-app
 cd typesense-deno-hono-search-app
 
-deno add jsr:@hono/hono@^4.13.4 npm:postgres@^3.4.9 npm:typesense@^3.0.6
+deno add jsr:@hono/hono@4.13.27 npm:postgres@3.4.11 npm:typesense@3.3.0
 ```
 
 What each dependency does:
@@ -122,10 +122,10 @@ Deno has no bundler or build step, so there is no `tsconfig.json` to generate. I
     "check": "deno check src/server.ts src/migrate.ts"
   },
   "imports": {
-    "hono": "jsr:@hono/hono@^4.13.4",
-    "hono/cors": "jsr:@hono/hono@^4.13.4/cors",
-    "postgres": "npm:postgres@^3.4.9",
-    "typesense": "npm:typesense@^3.0.6"
+    "hono": "jsr:@hono/hono@4.13.27",
+    "hono/cors": "jsr:@hono/hono@4.13.27/cors",
+    "postgres": "npm:postgres@3.4.11",
+    "typesense": "npm:typesense@3.3.0"
   },
   "compilerOptions": {
     "strict": true
