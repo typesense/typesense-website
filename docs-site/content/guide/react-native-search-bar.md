@@ -31,7 +31,7 @@ This guide will use [React Native](https://reactnative.dev/) with [Expo](https:/
 
 Please ensure you have the following installed on your machine before proceeding:
 
-- [Node.js](https://nodejs.org/en) (version 22 or higher)
+- [Node.js](https://nodejs.org/en) (version 22.13.0 or later on Node.js 22, 24.3.0 or later on Node.js 24, or Node.js 26 and later)
 - [Docker](https://docs.docker.com/get-docker/) - You will need it to run a Typesense server locally and load it with some data
 - [Expo Go](https://expo.dev/go) app on your mobile device, or an iOS/Android simulator/emulator (this guide assumes you'll use an emulator)
 - Basic knowledge of React Native and TypeScript
@@ -146,18 +146,20 @@ Now you're ready to actually build the application.
 Create a new Expo project using this command:
 
 ```shell
-npx create-expo-app@3.5.3 typesense-react-native-search-bar --template blank-typescript@sdk-54
+npx create-expo-app@5.0.0 typesense-react-native-search-bar --template blank-typescript@sdk-58
 ```
 
-This will scaffold a new React Native project with TypeScript support using Expo SDK 54.
+This will scaffold a new React Native project with TypeScript support using Expo SDK 58.
 
 Once your project scaffolding is ready, navigate to the project directory and install the required dependencies:
 
 ```shell
 cd typesense-react-native-search-bar
 npm install
-npm i react-instantsearch-core@7.57.0 typesense-instantsearch-adapter@2.9.0 react-native-safe-area-context@5.6.2 react-native-svg@15.12.1
+npm i react-instantsearch-core@7.57.0 typesense-instantsearch-adapter@2.9.0 react-native-safe-area-context@5.11.1 react-native-svg@15.16.0 expo@58.1.4 expo-status-bar@58.0.6
 ```
+
+The `expo` and `expo-status-bar` versions pin Expo to the versions this guide was tested with.
 
 Let's go over the key dependencies:
 
@@ -586,30 +588,8 @@ Let's create the project structure step by step. After each step, we'll show you
     - Scan the QR code with Expo Go app (Android) or Camera app (iOS).
     - Press `a` to open in Android emulator.
     - Press `i` to open in iOS simulator.
-    - Press `w` to open in web browser.
 
     To switch from the Android emulator to the iOS simulator, set `EXPO_PUBLIC_TYPESENSE_HOST=localhost` in `.env`, then stop the server and start it again with `npx expo start --clear` before you press `i`.
-
-    :::tip Xcode 27
-    Xcode 27 replaces the Simulator app with Device Hub. The Expo CLI in SDK 54 still looks for the Simulator app, so pressing `i` fails with `CommandError: Can't determine id of Simulator app`. While `npx expo start` is running, you can install Expo Go in the simulator and open the app yourself instead:
-
-    ```bash
-    # Boot an iPhone simulator (skip this if one is already booted;
-    # see `xcrun simctl list devices` for the names) and show it in Device Hub
-    xcrun simctl boot "iPhone 17"
-    open -a DeviceHub
-
-    # Install Expo Go for SDK 54 (only needed once)
-    curl -L -o /tmp/expo-go.tar.gz https://github.com/expo/expo-go-releases/releases/download/Expo-Go-54.0.7/Expo-Go-54.0.7.tar.gz
-    mkdir -p /tmp/Exponent.app && tar -xzf /tmp/expo-go.tar.gz -C /tmp/Exponent.app
-    xcrun simctl install booted /tmp/Exponent.app
-
-    # Open the app in Expo Go
-    xcrun simctl launch booted host.exp.Exponent
-    sleep 5
-    xcrun simctl openurl booted exp://127.0.0.1:8081
-    ```
-    :::
 
 You've successfully built a mobile search interface with React Native and Typesense!
 
