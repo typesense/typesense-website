@@ -57,7 +57,7 @@ While Typesense can be accessed directly from frontend applications, some teams 
 
 ## Prerequisites
 
-- [Node.js](https://nodejs.org/en/) (v18+)
+- [Node.js](https://nodejs.org/en/) (v20+)
 - [Docker](https://docs.docker.com/get-docker/)
 - Basic knowledge of REST APIs and TypeScript
 
@@ -81,8 +81,8 @@ docker run -d -p 8108:8108 \
 
 # Start PostgreSQL
 docker run -d -p 5432:5432 \
-  -e POSTGRES_USER=postgres \
-  -e POSTGRES_PASSWORD=password \
+  -e POSTGRES_USER=admin \
+  -e POSTGRES_PASSWORD=admin123 \
   -e POSTGRES_DB=testdb \
   postgres:16
 ```
@@ -100,16 +100,37 @@ cd typesense-node-drizzle-search-app
 npm init -y
 
 # Install production dependencies
-npm install express drizzle-orm pg typesense dotenv cors node-cron
+npm install express@5.3.0 drizzle-orm@0.45.4 pg@8.23.1 typesense@3.3.0 dotenv@17.4.2 cors@2.8.6 node-cron@4.6.0
 
 # Install development dependencies
-npm install -D typescript drizzle-kit @types/node @types/express @types/cors @types/node-cron @types/pg ts-node-dev
+npm install -D typescript@6.0.3 drizzle-kit@0.31.11 @types/node@25.9.13 @types/express@5.0.6 @types/cors@2.8.19 @types/node-cron@3.0.11 @types/pg@8.23.1 ts-node-dev@2.0.0
 ```
 
-Initialize TypeScript:
+Create a `tsconfig.json` file in the project root:
 
-```bash
-npx tsc --init
+```json
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "Node16",
+    "moduleResolution": "Node16",
+    "esModuleInterop": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "outDir": "./dist",
+    "rootDir": "./src"
+  },
+  "include": ["src/**/*"]
+}
+```
+
+Then add a `dev` script to the `scripts` section of `package.json`. We'll use it to start the server later on:
+
+```json
+"scripts": {
+  "dev": "ts-node-dev --respawn --transpile-only src/server.ts"
+}
 ```
 
 What each dependency does:
@@ -147,12 +168,16 @@ typesense-node-drizzle-search-app/
 
 ## Step 4: Set up environment configuration
 
-Update your `.env` file:
+Create a `.env` file in the project root:
 
 ```bash
+# Server Configuration
 PORT=3002
-DATABASE_URL="postgresql://postgres:password@localhost:5432/testdb?schema=public"
 
+# Database Configuration (used by the app and drizzle-kit)
+DATABASE_URL=postgresql://admin:admin123@localhost:5432/testdb
+
+# Typesense Configuration
 TYPESENSE_HOST=localhost
 TYPESENSE_PORT=8108
 TYPESENSE_PROTOCOL=http
@@ -549,7 +574,7 @@ export function startBackgroundSyncWorker() {
 
 ## Step 10: Build the CRUD API with real-time sync
 
-Add this to `src/routes/books.ts`. Each write syncs to Typesense **asynchronously** so the HTTP response returns immediately:
+Add this to `src/routes/books.ts`. Each write syncs the book to Typesense before it sends the HTTP response:
 
 ```typescript
 import { Router, type Request, type Response } from 'express';
@@ -803,73 +828,67 @@ npm run dev
 Expected startup output:
 
 ```plaintext
-Server listening on port 3000
+◇ injected env (7) from .env // tip: ...
+PostgreSQL database config loaded via Drizzle.
+Initializing Typesense...
+Collection 'books' not found. Creating...
+Collection 'books' created successfully.
+Running startup sync...
+Running full sync...
+Full sync completed.
+Starting background sync worker (every 60 seconds)...
+Server is running on http://localhost:3002
 ```
 
 ## Testing the API
 
-**Create a book** - syncs to Typesense in the background:
+**Create a book** - syncs to Typesense immediately:
 
 ```bash
-curl -X POST http://localhost:3000/books \
+curl -X POST http://localhost:3002/books \
   -H "Content-Type: application/json" \
   -d '{
     "title": "The TypeScript Handbook",
     "authors": ["Microsoft"],
-    "publication_year": 2020,
-    "average_rating": 4.8,
-    "image_url": "https://example.com/tsbook.jpg",
-    "ratings_count": 5000
+    "publicationYear": 2020,
+    "averageRating": 4.8,
+    "imageUrl": "https://example.com/tsbook.jpg",
+    "ratingsCount": 5000
   }'
 ```
+
+The body uses the camelCase property names from `src/db/schema.ts`, because the route passes `req.body` straight to `db.insert(books).values()`.
 
 **Search** - Typesense handles typos automatically:
 
 ```bash
-curl "http://localhost:3000/search?q=typescript"
-curl "http://localhost:3000/search?q=handbuk"   # typo - still finds Handbook
+curl "http://localhost:3002/search?q=typescript&query_by=title,authors"
+curl "http://localhost:3002/search?q=handbuk&query_by=title,authors"   # typo - still finds Handbook
 ```
 
 **Trigger a manual sync** (useful after bulk database changes):
 
 ```bash
-curl -X POST http://localhost:3000/sync
+curl -X POST http://localhost:3002/sync
 ```
 
 Response:
 
 ```json
 {
-  "message": "Sync completed",
-  "newSyncTime": "2026-02-25T11:30:39.000Z",
-  "syncedAt": "2026-02-25T11:30:39.000Z",
-  "deletedBooks": 0
-}
-```
-
-**Check sync worker status:**
-
-```bash
-curl http://localhost:3000/sync/status
-```
-
-Response:
-
-```json
-{
-  "lastSyncTime": "2026-02-25T11:30:39.000Z",
-  "syncWorkerRunning": true
+  "message": "Sync completed successfully"
 }
 ```
 
 **Example paginated sync log** (10,000 records, 10 pages of 1,000):
 
 ```plaintext
-Starting full sync...
-Imported batch 1 (1000 books)
-Imported batch 2 (1000 books)
+Running full sync...
+Full sync: Processed 1000 books.
+Full sync: Processed 2000 books.
 ...
-Imported batch 10 (1000 books)
+Full sync: Processed 10000 books.
+Full sync completed.
 ```
 
 ## How the sync strategies work together
