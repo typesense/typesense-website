@@ -31,7 +31,7 @@ This guide assumes you have a basic understanding of Swift, SwiftUI, and iOS dev
 
 Please ensure you have the following installed on your machine before proceeding:
 
-- [Xcode](https://developer.apple.com/xcode/) (latest version)
+- [Xcode](https://developer.apple.com/xcode/) 27.2 or later
 - [Docker](https://docs.docker.com/get-docker/) - You will need it to run a Typesense server locally and load it with some data
 - Basic knowledge of SwiftUI, MVVM architecture, and Combine
 
@@ -155,7 +155,7 @@ For production iOS applications, it is highly recommended to use the official **
    ```plaintext
    https://github.com/typesense/typesense-swift
    ```
-5. Set the Dependency Rule to **Up to Next Major Version** starting from `1.0.0`.
+5. Set the Dependency Rule to **Exact Version** and enter `1.0.1`, the version this guide was tested with.
 6. Click **Add Package** and select the **Typesense** library target for your application.
 
 :::tip CocoaPods Compatibility
@@ -203,31 +203,35 @@ typesense-swift-search/
 
 ### 1. Define the Domain Model
 
-Create `Models.swift`. Since the SDK handles collection-level response parsing and maps result hits generically, we only need to define a simple domain `Book` struct conforming to `Codable`.
+Create `Models.swift`. Since the SDK handles collection-level response parsing and maps result hits generically, we only need to define a simple domain `Book` struct conforming to `Codable`. New Xcode projects isolate every type to the main actor by default. The SDK decodes search results off the main actor, so we mark `Book` as `nonisolated`:
 
 ```swift
 import Foundation
 
-struct Book: Identifiable, Codable {
+nonisolated struct Book: Identifiable, Codable {
     let id: String
     let title: String
     let authors: [String]
     let publicationYear: Int
     let imageUrl: String
-    
+    let averageRating: Double?
+    let ratingsCount: Int?
+
     enum CodingKeys: String, CodingKey {
         case id
         case title
         case authors
         case publicationYear = "publication_year"
         case imageUrl = "image_url"
+        case averageRating = "average_rating"
+        case ratingsCount = "ratings_count"
     }
 }
 ```
 
 ### 2. Configure Typesense Connection
 
-Create `TypesenseConfig.swift`. This will store your connection parameters.
+Create `TypesenseConfig.swift`. This will store your connection parameters:
 
 ```swift
 import Foundation
@@ -237,11 +241,11 @@ struct TypesenseConfig {
     static let host = "localhost"
     static let port = "8108"
     static let scheme = "http"
-    
+
     // IMPORTANT: In a production iOS app, ALWAYS use a Search-Only API Key, never an Admin Key.
     static let apiKey = "xyz"
     static let collection = "books"
-    
+
     static var baseURL: URL {
         URL(string: "\(scheme)://\(host):\(port)")!
     }
@@ -250,7 +254,7 @@ struct TypesenseConfig {
 
 ### 3. Create the Search ViewModel
 
-Create `SearchViewModel.swift`. The ViewModel uses Combine to debounce user input and manages the network requests to Typesense via the `typesense-swift` client.
+Create `SearchViewModel.swift`. The ViewModel uses Combine to debounce user input and manages the network requests to Typesense via the `typesense-swift` client:
 
 ```swift
 import Foundation
@@ -262,16 +266,16 @@ class SearchViewModel: ObservableObject {
     @Published var searchText = ""
     @Published var results: [Book] = []
     @Published var isSearching = false
-    
+
     private let client: Client
     private var searchTask: Task<Void, Never>?
     private var cancellables = Set<AnyCancellable>()
-    
+
     init() {
         let node = Node(host: TypesenseConfig.host, port: TypesenseConfig.port, nodeProtocol: TypesenseConfig.scheme)
         let config = Configuration(nodes: [node], apiKey: TypesenseConfig.apiKey)
         self.client = Client(config: config)
-        
+
         $searchText
             .debounce(for: .milliseconds(300), scheduler: RunLoop.main)
             .removeDuplicates()
@@ -280,14 +284,14 @@ class SearchViewModel: ObservableObject {
             }
             .store(in: &cancellables)
     }
-    
+
     func triggerSearch() {
         searchTask?.cancel()
-        
+
         let query = searchText.isEmpty ? "*" : searchText
-        
+
         self.isSearching = true
-        
+
         searchTask = Task {
             do {
                 let books = try await self.performSearch(query: query)
@@ -304,14 +308,14 @@ class SearchViewModel: ObservableObject {
             }
         }
     }
-    
+
     private func performSearch(query: String) async throws -> [Book] {
         let searchParameters = SearchParameters(q: query, queryBy: "title,authors")
         let (searchResult, _) = try await client
             .collection(name: TypesenseConfig.collection)
             .documents()
             .search(searchParameters, for: Book.self)
-        
+
         return searchResult?.hits?.compactMap { $0.document } ?? []
     }
 }
@@ -323,49 +327,77 @@ Let's break down what's happening here:
 *   **Combine Debouncing**: By observing `$searchText` with `.debounce`, we wait 300ms after the user stops typing before making a network call. This prevents spamming the API and saves bandwidth.
 *   **Typesense SDK Call**: We perform search by calling `client.collection(name: ...).documents().search(searchParameters, for: Book.self)`. The SDK handles the URL construction, HTTP headers, request execution, and JSON decoding automatically.
 *   **Result Extraction**: The SDK returns a strongly typed `SearchResult<Book>` struct. We map and extract the books by querying `searchResult.hits` and mapping each hit's `document` property.
+*   **Ranking**: We don't set `sortBy`, so Typesense ranks results by how well they match the query, then by the collection's default sorting field, `ratings_count`.
 
 ### 4. Create the UI Component for a Book
 
-Create `BookCardView.swift` to render an individual book.
+Create `BookCardView.swift` to render an individual book. The cover keeps a 2:3 ratio, and the title always reserves three lines, so the cards in each row line up:
 
 ```swift
 import SwiftUI
 
 struct BookCardView: View {
     let book: Book
-    
+
+    private var authors: String {
+        book.authors
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .joined(separator: ", ")
+    }
+
+    private var rating: Double {
+        book.averageRating ?? 0
+    }
+
+    private var ratingsCount: String {
+        (book.ratingsCount ?? 0).formatted(.number.locale(Locale(identifier: "en_US")))
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            AsyncImage(url: URL(string: book.imageUrl)) { image in
-                image
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
-            } placeholder: {
-                Color.gray
-            }
-            .frame(height: 200)
-            .clipped()
-            .cornerRadius(12)
-            
+        VStack(alignment: .leading, spacing: 0) {
+            Color(red: 243/255, green: 244/255, blue: 246/255)
+                .aspectRatio(2/3, contentMode: .fit)
+                .overlay {
+                    AsyncImage(url: URL(string: book.imageUrl)) { image in
+                        image
+                            .resizable()
+                            .scaledToFill()
+                    } placeholder: {
+                        Color.clear
+                    }
+                }
+                .clipped()
+
             VStack(alignment: .leading, spacing: 4) {
                 Text(book.title)
-                    .font(.system(size: 16, weight: .bold))
-                    .foregroundColor(.white)
-                    .lineLimit(2)
-                
-                Text(book.authors.joined(separator: ", "))
-                    .font(.system(size: 14))
-                    .foregroundColor(Color(red: 204/255, green: 204/255, blue: 204/255))
-                    .lineLimit(1)
-                
-                Text("\(String(book.publicationYear))")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(Color(red: 17/255, green: 24/255, blue: 39/255))
+                    .lineLimit(3, reservesSpace: true)
+
+                Text(authors)
                     .font(.system(size: 12))
-                    .foregroundColor(Color(red: 153/255, green: 153/255, blue: 153/255))
+                    .foregroundStyle(Color(red: 75/255, green: 85/255, blue: 99/255))
+                    .lineLimit(1)
+
+                Text(String(book.publicationYear))
+                    .font(.system(size: 11))
+                    .foregroundStyle(Color(red: 107/255, green: 114/255, blue: 128/255))
+
+                Text(String(repeating: "★", count: Int(rating.rounded())))
+                    .font(.system(size: 14))
+                    .foregroundStyle(Color(red: 245/255, green: 158/255, blue: 11/255))
+                    .padding(.top, 4)
+
+                Text("\(String(format: "%.1f", rating)) (\(ratingsCount) ratings)")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Color(red: 75/255, green: 85/255, blue: 99/255))
+                    .lineLimit(1)
             }
-            .padding([.horizontal, .bottom], 12)
+            .padding(12)
         }
-        .background(Color(red: 51/255, green: 51/255, blue: 51/255))
-        .cornerRadius(12)
+        .background(Color.white)
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .shadow(color: .black.opacity(0.08), radius: 3, y: 1)
     }
 }
 ```
@@ -379,88 +411,100 @@ import SwiftUI
 
 struct ContentView: View {
     @StateObject private var viewModel = SearchViewModel()
-    
+
     private let columns = [
-        GridItem(.flexible(), spacing: 16),
-        GridItem(.flexible(), spacing: 16)
+        GridItem(.flexible(), spacing: 12),
+        GridItem(.flexible(), spacing: 12)
     ]
-    
+
+    private let border = Color(red: 229/255, green: 231/255, blue: 235/255)
+    private let secondaryText = Color(red: 75/255, green: 85/255, blue: 99/255)
+
     var body: some View {
         ZStack {
-            Color(red: 34/255, green: 34/255, blue: 34/255)
+            Color(red: 249/255, green: 250/255, blue: 251/255)
                 .ignoresSafeArea()
-            
+
             VStack(spacing: 0) {
                 // Header
                 VStack(spacing: 16) {
-                    Text("Book Search")
-                        .font(.system(size: 40, weight: .bold))
-                        .foregroundColor(.white)
-                    
-                    HStack(spacing: 6) {
+                    Text("Swift Search Bar")
+                        .font(.system(size: 28, weight: .bold))
+                        .foregroundStyle(Color(red: 17/255, green: 24/255, blue: 39/255))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
+
+                    HStack(spacing: 4) {
                         Text("powered by")
-                            .foregroundColor(Color(white: 0.7))
+                            .foregroundStyle(secondaryText)
                             .font(.system(size: 14))
                         Text("typesense")
-                            .foregroundColor(Color(red: 236/255, green: 72/255, blue: 127/255))
-                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(Color(red: 229/255, green: 66/255, blue: 109/255))
+                            .font(.system(size: 14, weight: .bold))
                         Text("&")
-                            .foregroundColor(Color(white: 0.7))
+                            .foregroundStyle(secondaryText)
                             .font(.system(size: 14))
                         Image(systemName: "swift")
-                            .foregroundColor(.orange)
+                            .foregroundStyle(Color(red: 240/255, green: 81/255, blue: 56/255))
                             .font(.system(size: 16))
                     }
                     .padding(.horizontal, 16)
-                    .padding(.vertical, 8)
-                    .background(Color(red: 45/255, green: 45/255, blue: 45/255))
-                    .cornerRadius(20)
+                    .padding(.vertical, 6)
+                    .background(Color.white)
+                    .clipShape(Capsule())
                     .overlay(
-                        RoundedRectangle(cornerRadius: 20)
-                            .stroke(Color.white.opacity(0.1), lineWidth: 1)
+                        Capsule()
+                            .stroke(border, lineWidth: 1)
                     )
                 }
-                .padding(.top, 40)
-                .padding(.bottom, 20)
-                
+                .padding(.horizontal, 20)
+                .padding(.top, 32)
+
                 // Search Bar
                 HStack {
                     Image(systemName: "magnifyingglass")
-                        .foregroundColor(.gray)
-                    
+                        .foregroundStyle(secondaryText)
+
                     TextField("Search books...", text: $viewModel.searchText)
-                        .foregroundColor(.white)
-                        .accentColor(.white)
+                        .foregroundStyle(Color(red: 17/255, green: 24/255, blue: 39/255))
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
                 }
-                .padding(15)
-                .background(Color(red: 68/255, green: 68/255, blue: 68/255))
-                .cornerRadius(10)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
+                .background(Color.white)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12)
+                        .stroke(border, lineWidth: 1)
+                )
                 .padding(.horizontal, 20)
-                .padding(.top, 10)
-                .padding(.bottom, 20)
-                
+                .padding(.top, 24)
+                .padding(.bottom, 16)
+
                 if viewModel.isSearching && viewModel.results.isEmpty {
                     ProgressView()
-                        .progressViewStyle(CircularProgressViewStyle(tint: .white))
                         .padding()
                     Spacer()
                 } else if viewModel.results.isEmpty && !viewModel.searchText.isEmpty {
                     Text("No results found")
-                        .foregroundColor(.gray)
+                        .foregroundStyle(secondaryText)
                         .padding()
                     Spacer()
                 } else {
                     ScrollView {
-                        LazyVGrid(columns: columns, spacing: 16) {
+                        LazyVGrid(columns: columns, spacing: 12) {
                             ForEach(viewModel.results) { book in
                                 BookCardView(book: book)
                             }
                         }
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, 18)
+                        .padding(.bottom, 16)
                     }
                 }
             }
         }
+        .preferredColorScheme(.light)
         .onAppear {
             if viewModel.results.isEmpty && viewModel.searchText.isEmpty {
                 viewModel.triggerSearch()
@@ -477,6 +521,7 @@ struct ContentView: View {
 Let's break down what's happening in this view:
 
 *   **`@StateObject` Binding**: We instantiate the `SearchViewModel` using `@StateObject` to ensure its lifecycle is tied directly to the view. Any changes to `@Published` properties (like `results` or `isSearching`) automatically trigger a UI update.
+*   **Search Field**: `.autocorrectionDisabled()` stops iOS from autocorrecting a typo before it reaches Typesense, which handles typos on its own.
 *   **Grid Layout**: We use `LazyVGrid` with a two-column flexible grid definition to show a responsive, clean grid of books.
 *   **State-Based Rendering**: 
     - If `isSearching` is `true` and the results array is empty, a loading spinner (`ProgressView`) is shown.
