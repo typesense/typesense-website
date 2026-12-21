@@ -254,6 +254,19 @@ plugins {
 }
 ```
 
+Android Studio picks the Gradle version for a new project. Replace the contents of `gradle/wrapper/gradle-wrapper.properties` with the following, so the build uses Gradle 9.1.0, the version this guide was tested with:
+
+```properties
+distributionBase=GRADLE_USER_HOME
+distributionPath=wrapper/dists
+distributionSha256Sum=a17ddd85a26b6a7f5ddb71ff8b05fc5104c0202c6e64782429790c933686c806
+distributionUrl=https\://services.gradle.org/distributions/gradle-9.1.0-bin.zip
+networkTimeout=10000
+validateDistributionUrl=true
+zipStoreBase=GRADLE_USER_HOME
+zipStorePath=wrapper/dists
+```
+
 ### Configure AndroidManifest.xml
 
 To allow your app to connect to the Typesense server, you need to add the INTERNET permission and enable cleartext traffic (since our local Docker container uses HTTP, not HTTPS).
@@ -345,7 +358,8 @@ data class Book(
     val authors: List<String>,
     val publicationYear: Int?,
     val imageUrl: String?,
-    val averageRating: Double?
+    val averageRating: Double?,
+    val ratingsCount: Int?
 )
 ```
 
@@ -395,7 +409,8 @@ class TypesenseBookRepository(private val client: Client) : BookRepository {
                 authors = (document["authors"] as? List<*>)?.map { it.toString() } ?: emptyList(),
                 publicationYear = (document["publication_year"] as? Number)?.toInt(),
                 imageUrl = document["image_url"]?.toString(),
-                averageRating = (document["average_rating"] as? Number)?.toDouble()
+                averageRating = (document["average_rating"] as? Number)?.toDouble(),
+                ratingsCount = (document["ratings_count"] as? Number)?.toInt()
             )
         } ?: emptyList()
     }
@@ -496,15 +511,16 @@ The layouts use a small color palette and a few drawables. Replace the contents 
 ```xml
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="background">#1A1A1A</color>
-    <color name="card_background">#2A2A2A</color>
-    <color name="search_background">#333333</color>
-    <color name="text_primary">#FFFFFF</color>
-    <color name="text_secondary">#B0B0B0</color>
-    <color name="text_tertiary">#808080</color>
-    <color name="typesense_pink">#EF5350</color>
-    <color name="react_blue">#61DAFB</color>
-    <color name="kotlin_purple">#7F52FF</color>
+    <color name="background">#F9FAFB</color>
+    <color name="card_background">#FFFFFF</color>
+    <color name="search_background">#FFFFFF</color>
+    <color name="border">#E5E7EB</color>
+    <color name="cover_placeholder">#F3F4F6</color>
+    <color name="text_primary">#111827</color>
+    <color name="text_secondary">#4B5563</color>
+    <color name="text_tertiary">#6B7280</color>
+    <color name="typesense_pink">#E5426D</color>
+    <color name="star_amber">#F59E0B</color>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
 </resources>
@@ -515,9 +531,9 @@ The app theme uses the same colors. Replace the contents of both `app/src/main/r
 ```xml
 <resources xmlns:tools="http://schemas.android.com/tools">
     <!-- Base application theme. -->
-    <style name="Theme.TypesenseWithKotlin" parent="Theme.MaterialComponents.NoActionBar">
+    <style name="Theme.TypesenseWithKotlin" parent="Theme.MaterialComponents.Light.NoActionBar">
         <!-- Primary brand color. -->
-        <item name="colorPrimary">@color/background</item>
+        <item name="colorPrimary">@color/text_primary</item>
         <item name="colorPrimaryVariant">@color/black</item>
         <item name="colorOnPrimary">@color/white</item>
         <!-- Secondary brand color. -->
@@ -526,7 +542,7 @@ The app theme uses the same colors. Replace the contents of both `app/src/main/r
         <item name="colorOnSecondary">@color/white</item>
         <!-- Status bar color. -->
         <item name="android:statusBarColor">@color/background</item>
-        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowBackground">@color/background</item>
     </style>
 </resources>
@@ -539,6 +555,7 @@ Create `app/src/main/res/drawable/search_bg.xml` for the rounded search field:
 <shape xmlns:android="http://schemas.android.com/apk/res/android">
     <solid android:color="@color/search_background" />
     <corners android:radius="12dp" />
+    <stroke android:width="1dp" android:color="@color/border" />
 </shape>
 ```
 
@@ -549,7 +566,7 @@ Create `app/src/main/res/drawable/badge_bg.xml` for the "powered by" badge under
 <shape xmlns:android="http://schemas.android.com/apk/res/android">
     <solid android:color="@color/card_background" />
     <corners android:radius="100dp" />
-    <stroke android:width="1dp" android:color="#444444" />
+    <stroke android:width="1dp" android:color="@color/border" />
 </shape>
 ```
 
@@ -613,9 +630,10 @@ Now replace the contents of `app/src/main/res/layout/activity_main.xml` with a t
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center"
-        android:text="Book Search"
-        android:textColor="@color/white"
-        android:textSize="48sp"
+        android:maxLines="1"
+        android:text="Kotlin Search Bar"
+        android:textColor="@color/text_primary"
+        android:textSize="28sp"
         android:textStyle="bold" />
 
     <LinearLayout
@@ -671,7 +689,7 @@ Now replace the contents of `app/src/main/res/layout/activity_main.xml` with a t
         android:inputType="text"
         android:paddingHorizontal="16dp"
         android:paddingVertical="14dp"
-        android:textColor="@color/white"
+        android:textColor="@color/text_primary"
         android:textSize="16sp" />
 
     <FrameLayout
@@ -710,7 +728,7 @@ Then create `app/src/main/res/layout/item_book.xml` for a single book card in th
     android:layout_margin="6dp"
     app:cardBackgroundColor="@color/card_background"
     app:cardCornerRadius="16dp"
-    app:cardElevation="0dp">
+    app:cardElevation="2dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -722,7 +740,7 @@ Then create `app/src/main/res/layout/item_book.xml` for a single book card in th
             android:layout_width="match_parent"
             android:layout_height="220dp"
             android:scaleType="centerCrop"
-            android:background="#222222" />
+            android:background="@color/cover_placeholder" />
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -735,9 +753,9 @@ Then create `app/src/main/res/layout/item_book.xml` for a single book card in th
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
-                android:maxLines="2"
-                android:minLines="2"
-                android:textColor="@color/white"
+                android:maxLines="3"
+                android:minLines="3"
+                android:textColor="@color/text_primary"
                 android:textSize="14sp"
                 android:textStyle="bold" />
 
@@ -759,16 +777,21 @@ Then create `app/src/main/res/layout/item_book.xml` for a single book card in th
                 android:textColor="@color/text_tertiary"
                 android:textSize="11sp" />
 
-            <RatingBar
-                android:id="@+id/ratingBar"
-                style="?android:attr/ratingBarStyleSmall"
+            <TextView
+                android:id="@+id/starsTextView"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:isIndicator="true"
-                android:numStars="5"
-                android:stepSize="0.1"
-                android:visibility="gone" />
+                android:textColor="@color/star_amber"
+                android:textSize="14sp" />
+
+            <TextView
+                android:id="@+id/ratingTextView"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:textColor="@color/text_secondary"
+                android:textSize="12sp" />
 
         </LinearLayout>
     </LinearLayout>
@@ -779,7 +802,7 @@ With `viewBinding` turned on, Android Studio generates `ActivityMainBinding` and
 
 ### 7. Create the RecyclerView Adapter
 
-Create `presentation/BookAdapter.kt`. The adapter binds each `Book` to a card and uses Coil to load the cover image:
+Create `presentation/BookAdapter.kt`. The adapter binds each `Book` to a card, sizes the cover to the 2:3 shape of a book cover, and uses Coil to load the cover image:
 
 ```kotlin
 package org.typesense.samplekotlin.presentation
@@ -790,6 +813,7 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import coil.load
+import java.util.Locale
 import org.typesense.samplekotlin.databinding.ItemBookBinding
 import org.typesense.samplekotlin.domain.model.Book
 
@@ -797,6 +821,11 @@ class BookAdapter : ListAdapter<Book, BookAdapter.BookViewHolder>(BookDiffCallba
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): BookViewHolder {
         val binding = ItemBookBinding.inflate(LayoutInflater.from(parent.context), parent, false)
+        // Two columns, minus the card's 6dp margin on each side
+        val coverWidth = (parent.width - parent.paddingStart - parent.paddingEnd) / 2 -
+            (12 * parent.resources.displayMetrics.density).toInt()
+        // Give the cover the 2:3 shape of a book cover, so centerCrop doesn't cut it off
+        binding.bookCoverImageView.layoutParams.height = coverWidth * 3 / 2
         return BookViewHolder(binding)
     }
 
@@ -807,10 +836,15 @@ class BookAdapter : ListAdapter<Book, BookAdapter.BookViewHolder>(BookDiffCallba
     class BookViewHolder(private val binding: ItemBookBinding) : RecyclerView.ViewHolder(binding.root) {
         fun bind(book: Book) {
             binding.titleTextView.text = book.title
-            binding.authorsTextView.text = book.authors.joinToString(", ")
+            binding.authorsTextView.text = book.authors.joinToString(", ") { it.trim() }
             binding.yearTextView.text = book.publicationYear?.toString() ?: ""
-            binding.ratingBar.rating = book.averageRating?.toFloat() ?: 0f
-            
+
+            val rating = book.averageRating ?: 0.0
+            binding.starsTextView.text = "★".repeat(Math.round(rating).toInt())
+            binding.ratingTextView.text = String.format(
+                Locale.US, "%.1f (%,d ratings)", rating, book.ratingsCount ?: 0
+            )
+
             binding.bookCoverImageView.load(book.imageUrl) {
                 crossfade(true)
                 placeholder(android.R.color.darker_gray)
@@ -871,9 +905,9 @@ class MainActivity : AppCompatActivity() {
         setupRecyclerView()
         setupSearch()
         observeUiState()
-        
+
         // Initial search to show all books
-        viewModel.search("*") 
+        viewModel.search("*")
     }
 
     private fun setupViewModel() {
@@ -881,12 +915,12 @@ class MainActivity : AppCompatActivity() {
         // 10.0.2.2 is the special IP address to access the host machine from the Android emulator.
         // If you are using a physical device, use your machine's local IP (e.g., 192.168.1.x).
         val nodes = listOf(Node("http", "10.0.2.2", "8108"))
-        val configuration = Configuration(nodes, Duration.ofSeconds(2), "xyz") 
+        val configuration = Configuration(nodes, Duration.ofSeconds(2), "xyz")
         val client = Client(configuration)
-        
+
         val repository = TypesenseBookRepository(client)
         val useCase = SearchBooksUseCase(repository)
-        
+
         viewModel = ViewModelProvider(this, object : ViewModelProvider.Factory {
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
                 @Suppress("UNCHECKED_CAST")
