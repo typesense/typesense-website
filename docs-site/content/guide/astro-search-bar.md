@@ -479,8 +479,6 @@ Let's create the project structure step by step. After each step, we'll show you
 
     ```plaintext
     typesense-astro-search/
-    ├── public/
-    │   └── favicon.png
     ├── src/
     │   ├── components/
     │   │   ├── BookCard.astro
@@ -524,12 +522,6 @@ Let's create the project structure step by step. After each step, we'll show you
     ```
 
     This is the main page that brings together all the required components. The `Heading` and `BookSearch` components are imported and rendered directly in the page.
-
-    The page links to `/favicon.png`, which the minimal template doesn't include. Download it from the source code into `public/`:
-
-    ```shell
-    curl -o public/favicon.png https://raw.githubusercontent.com/typesense/code-samples/master/typesense-astro-search/public/favicon.png
-    ```
 
     :::tip Speed up the first search
     Add this line to the `<head>` in `src/pages/index.astro`, with your production Typesense hostname:

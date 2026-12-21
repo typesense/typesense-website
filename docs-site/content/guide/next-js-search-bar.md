@@ -520,8 +520,6 @@ Let's create the project structure step by step. After each step, we'll show you
     │   └── instantSearchAdapter.ts
     ├── pages/
     │   └── index.tsx
-    ├── public/
-    │   └── favicon.png
     ├── types/
     │   └── Book.ts
     ├── .gitignore
@@ -571,12 +569,6 @@ Let's create the project structure step by step. After each step, we'll show you
     ```
 
     This is the main page that brings together all the required components. It loads the Inter font with `next/font/google`, which downloads the font at build time and serves it from your own app, and applies it to the whole page through `inter.className`. Notice that our `SearchBar` and `BookList` component are direct descendants of the `InstantSearch` component so that they have access to the `InstantSearch` context and vice-versa. Also notice that we pass the `typesenseInstantSearchAdapter` that we created in the lib directory as the `searchClient` to the `InstantSearch` component.
-
-    The page links to `/favicon.png`, which the scaffold doesn't include. Download it from the source code into `public/`:
-
-    ```shell
-    curl -o public/favicon.png https://raw.githubusercontent.com/typesense/code-samples/master/typesense-next-search-bar/public/favicon.png
-    ```
 
     :::tip Speed up the first search
     Add this line to the `<Head>` in `pages/index.tsx`, with your production Typesense hostname:

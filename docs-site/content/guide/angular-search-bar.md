@@ -731,12 +731,6 @@ Let's create the project structure step by step. After each step, we'll show you
     </html>
     ```
 
-    The page loads its favicon from `public/`. Download it from the source code:
-
-    ```bash
-    curl -o public/favicon.png https://raw.githubusercontent.com/typesense/code-samples/master/typesense-angular-search-bar/public/favicon.png
-    ```
-
 13. Run the application:
 
     ```bash

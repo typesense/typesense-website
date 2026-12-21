@@ -295,12 +295,6 @@ Let's create the project structure step by step. After each step, we'll show you
 
     The HTML structure provides container elements (`#searchbox`, `#stats`, `#hits`) that the InstantSearch widgets will mount to.
 
-    The page loads its favicon from `public/`. Download it from the source code:
-
-    ```bash
-    curl -o public/favicon.png https://raw.githubusercontent.com/typesense/code-samples/master/typesense-vanilla-js-search/public/favicon.png
-    ```
-
     :::tip Speed up the first search
     Add this line to the `<head>` of `index.html`, with your production Typesense hostname:
 
@@ -420,8 +414,6 @@ Let's create the project structure step by step. After each step, we'll show you
 
     ```plaintext
     typesense-vanilla-js-search/
-    ├── public/
-    │   └── favicon.png
     ├── src/
     │   ├── main.js
     │   ├── style.css

@@ -566,12 +566,6 @@ Let's create the project structure step by step. After each step, we'll show you
     </html>
     ```
 
-    The page loads its favicon from `public/`. Download it from the source code:
-
-    ```bash
-    curl -o public/favicon.png https://raw.githubusercontent.com/typesense/code-samples/master/typesense-solid-js-search/public/favicon.png
-    ```
-
 10. Finally, update your `src/App.tsx` to use these components:
 
     ```typescript

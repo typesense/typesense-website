@@ -532,11 +532,10 @@ Let's create the project structure step by step. After each step, we'll show you
     {@render children()}
     ```
 
-    The layout imports a global stylesheet and loads a favicon from `static/`. Create the stylesheet as an empty file (the source code's version sets up Tailwind CSS) and download the favicon from the source code:
+    The layout imports a global stylesheet. Create it as an empty file (the source code's version sets up Tailwind CSS):
 
     ```bash
     touch src/routes/layout.css
-    curl -o static/favicon.png https://raw.githubusercontent.com/typesense/code-samples/master/typesense-sveltekit-search-app/static/favicon.png
     ```
 
 11. Finally, update `src/routes/+page.svelte` to use these components:

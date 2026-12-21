@@ -177,8 +177,6 @@ Let's create the project structure step by step. After each step, we'll show you
    ```plaintext
    typesense-react-native-search-bar/
    ├── node_modules/
-   ├── assets/
-   │   └── favicon.png
    ├── .gitignore
    ├── App.tsx
    ├── app.json
@@ -197,8 +195,6 @@ Let's create the project structure step by step. After each step, we'll show you
 
    ```plaintext
    typesense-react-native-search-bar/
-   ├── assets/
-   │   └── favicon.png
    ├── components/
    ├── types/
    ├── utils/
@@ -528,8 +524,6 @@ Let's create the project structure step by step. After each step, we'll show you
 
     ```plaintext
     typesense-react-native-search-bar/
-    ├── assets/
-    │   └── favicon.png
     ├── components/
     │   ├── BookCard.tsx
     │   ├── BookList.tsx

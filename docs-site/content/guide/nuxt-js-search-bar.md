@@ -536,12 +536,6 @@ Let's create the project structure step by step. After each step, we'll show you
 
     This is the main app component that brings together all the required components. Notice that our `SearchBar` and `BookList` components are direct descendants of the `AisInstantSearch` component so that they have access to the InstantSearch context. We pass the `typesenseAdapter` that we created in the utils directory as the `searchClient` to the `AisInstantSearch` component.
 
-    The app links to `/favicon.png`, which the minimal template doesn't include. Download it from the source code into `public/`:
-
-    ```shell
-    curl -o public/favicon.png https://raw.githubusercontent.com/typesense/code-samples/master/typesense-nuxt-search-bar/public/favicon.png
-    ```
-
 12. Create a `.env` file for local development:
 
     ```bash
