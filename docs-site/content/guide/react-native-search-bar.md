@@ -76,7 +76,7 @@ Once Docker is installed, you can run a Typesense container in the background us
 
   ```shell
   CONTAINER ID   IMAGE                      COMMAND                  CREATED       STATUS       PORTS                                         NAMES
-  82dd6bdfaf66   typesense/typesense:latest   "/opt/typesense-serv…"   1 min ago   Up 1 minutes   0.0.0.0:8108->8108/tcp, [::]:8108->8108/tcp   nostalgic_babbage
+  82dd6bdfaf66   typesense/typesense:{{ $site.themeConfig.typesenseLatestVersion }}     "/opt/typesense-serv…"   1 min ago   Up 1 minutes   0.0.0.0:8108->8108/tcp, [::]:8108->8108/tcp   nostalgic_babbage
   ```
 
 - That's it! You are now ready to create collections and load data into your Typesense server.
@@ -176,7 +176,6 @@ Let's create the project structure step by step. After each step, we'll show you
 
    ```plaintext
    typesense-react-native-search-bar/
-   ├── assets/
    ├── node_modules/
    ├── App.tsx
    ├── app.json
@@ -196,7 +195,6 @@ Let's create the project structure step by step. After each step, we'll show you
 
    ```plaintext
    typesense-react-native-search-bar/
-   ├── assets/
    ├── components/
    ├── types/
    ├── utils/
@@ -263,7 +261,6 @@ Let's create the project structure step by step. After each step, we'll show you
 
    ```plaintext
    typesense-react-native-search-bar/
-   ├── assets/
    ├── components/
    ├── types/
    │   └── Book.ts
@@ -322,7 +319,6 @@ Let's create the project structure step by step. After each step, we'll show you
 
    ```plaintext
    typesense-react-native-search-bar/
-   ├── assets/
    ├── components/
    │   ├── BookCard.tsx
    │   ├── BookList.tsx
@@ -534,7 +530,6 @@ Let's create the project structure step by step. After each step, we'll show you
 
     ```plaintext
     typesense-react-native-search-bar/
-    ├── assets/
     ├── components/
     │   ├── BookCard.tsx
     │   ├── BookList.tsx

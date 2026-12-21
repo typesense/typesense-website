@@ -75,7 +75,7 @@ Once Docker is installed, you can run a Typesense container in the background us
 
   ```shell
   CONTAINER ID   IMAGE                      COMMAND                  CREATED       STATUS       PORTS                                         NAMES
-  82dd6bdfaf66   typesense/typesense:latest   "/opt/typesense-serv…"   1 min ago   Up 1 minutes   0.0.0.0:8108->8108/tcp, [::]:8108->8108/tcp   nostalgic_babbage
+  82dd6bdfaf66   typesense/typesense:{{ $site.themeConfig.typesenseLatestVersion }}     "/opt/typesense-serv…"   1 min ago   Up 1 minutes   0.0.0.0:8108->8108/tcp, [::]:8108->8108/tcp   nostalgic_babbage
   ```
 
 - That's it! You are now ready to create collections and load data into your Typesense server.
