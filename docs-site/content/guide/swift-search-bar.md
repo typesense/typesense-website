@@ -434,7 +434,7 @@ struct ContentView: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.5)
 
-                    HStack(spacing: 4) {
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
                         Text("powered by")
                             .foregroundStyle(secondaryText)
                             .font(.system(size: 14))
@@ -446,7 +446,7 @@ struct ContentView: View {
                             .font(.system(size: 14))
                         Image(systemName: "swift")
                             .foregroundStyle(Color(red: 240/255, green: 81/255, blue: 56/255))
-                            .font(.system(size: 16))
+                            .font(.system(size: 14))
                     }
                     .padding(.horizontal, 16)
                     .padding(.vertical, 6)
