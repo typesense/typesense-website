@@ -377,7 +377,7 @@ Let's create the project structure step by step. After each step, we'll show you
 7. Let's create the `SearchBar` component. Add this to `components/SearchBar.tsx`:
 
     :::tip Note
-    This walkthrough uses CSS Modules for styling. Since CSS is not the focus of this article, you can grab the complete stylesheets from the [source code](https://github.com/typesense/code-samples).
+    This walkthrough uses CSS Modules for styling. Since CSS is not the focus of this article, you can grab the complete stylesheets from the [source code](https://github.com/typesense/code-samples). We've also left out the `Heading` component, which only renders the page title and logos. You can copy [`Heading.tsx`](https://github.com/typesense/code-samples/blob/master/typesense-next-search-bar/components/Heading.tsx) and [`icons.tsx`](https://github.com/typesense/code-samples/blob/master/typesense-next-search-bar/components/icons.tsx) into `components/`.
     :::
 
     ```typescript
@@ -526,88 +526,7 @@ Let's create the project structure step by step. After each step, we'll show you
     };
     ```
 
-10. Create the `Heading` component, which shows the page title with the Typesense and Next.js logos. Add the two logos to `components/icons.tsx`:
-
-    ```typescript
-    import { ComponentPropsWithoutRef } from "react";
-    type _svgProp = ComponentPropsWithoutRef<"svg">;
-
-    export function GithubIcon({ ...svgProps }: _svgProp) {
-      return (
-        <svg
-          stroke="currentColor"
-          fill="currentColor"
-          strokeWidth="0"
-          viewBox="0 0 496 512"
-          height="1em"
-          width="1em"
-          xmlns="http://www.w3.org/2000/svg"
-          {...svgProps}
-        >
-          <path d="M165.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6zm-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3zm44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9zM244.8 8C106.1 8 0 113.3 0 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C428.2 457.8 496 362.9 496 252 496 113.3 383.5 8 244.8 8zM97.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1zm-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7zm32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1zm-11.4-14.7c-1.6 1-1.6 3.6 0 5.9 1.6 2.3 4.3 3.3 5.6 2.3 1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2z"></path>
-        </svg>
-      );
-    }
-    export function NextJSIcon({ ...svgProps }: _svgProp) {
-      return (
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          fill="none"
-          viewBox="0 0 394 80"
-          {...svgProps}
-        >
-          <path
-            fill="#000"
-            d="M262 0h68.5v12.7h-27.2v66.6h-13.6V12.7H262V0ZM149 0v12.7H94v20.4h44.3v12.6H94v21h55v12.6H80.5V0h68.7zm34.3 0h-17.8l63.8 79.4h17.9l-32-39.7 32-39.6h-17.9l-23 28.6-23-28.6zm18.3 56.7-9-11-27.1 33.7h17.8l18.3-22.7z"
-          />
-          <path
-            fill="#000"
-            d="M81 79.3 17 0H0v79.3h13.6V17l50.2 62.3H81Zm252.6-.4c-1 0-1.8-.4-2.5-1s-1.1-1.6-1.1-2.6.3-1.8 1-2.5 1.6-1 2.6-1 1.8.3 2.5 1a3.4 3.4 0 0 1 .6 4.3 3.7 3.7 0 0 1-3 1.8zm23.2-33.5h6v23.3c0 2.1-.4 4-1.3 5.5a9.1 9.1 0 0 1-3.8 3.5c-1.6.8-3.5 1.3-5.7 1.3-2 0-3.7-.4-5.3-1s-2.8-1.8-3.7-3.2c-.9-1.3-1.4-3-1.4-5h6c.1.8.3 1.6.7 2.2s1 1.2 1.6 1.5c.7.4 1.5.5 2.4.5 1 0 1.8-.2 2.4-.6a4 4 0 0 0 1.6-1.8c.3-.8.5-1.8.5-3V45.5zm30.9 9.1a4.4 4.4 0 0 0-2-3.3 7.5 7.5 0 0 0-4.3-1.1c-1.3 0-2.4.2-3.3.5-.9.4-1.6 1-2 1.6a3.5 3.5 0 0 0-.3 4c.3.5.7.9 1.3 1.2l1.8 1 2 .5 3.2.8c1.3.3 2.5.7 3.7 1.2a13 13 0 0 1 3.2 1.8 8.1 8.1 0 0 1 3 6.5c0 2-.5 3.7-1.5 5.1a10 10 0 0 1-4.4 3.5c-1.8.8-4.1 1.2-6.8 1.2-2.6 0-4.9-.4-6.8-1.2-2-.8-3.4-2-4.5-3.5a10 10 0 0 1-1.7-5.6h6a5 5 0 0 0 3.5 4.6c1 .4 2.2.6 3.4.6 1.3 0 2.5-.2 3.5-.6 1-.4 1.8-1 2.4-1.7a4 4 0 0 0 .8-2.4c0-.9-.2-1.6-.7-2.2a11 11 0 0 0-2.1-1.4l-3.2-1-3.8-1c-2.8-.7-5-1.7-6.6-3.2a7.2 7.2 0 0 1-2.4-5.7 8 8 0 0 1 1.7-5 10 10 0 0 1 4.3-3.5c2-.8 4-1.2 6.4-1.2 2.3 0 4.4.4 6.2 1.2 1.8.8 3.2 2 4.3 3.4 1 1.4 1.5 3 1.5 5h-5.8z"
-          />
-        </svg>
-      );
-    }
-    ```
-
-    Then add this to `components/Heading.tsx`:
-
-    ```typescript
-    import { GithubIcon, NextJSIcon } from "./icons";
-    import s from "./Heading.module.css";
-
-    export default function Heading() {
-      return (
-        <>
-          <div className={s.Heading}>
-            <h1>Next.js Search Bar</h1>
-            <div>
-              powered by{" "}
-              <a
-                href="https://typesense.org/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className={s.typesense}
-              >
-                type<b>sense</b>|
-              </a>{" "}
-              & <NextJSIcon className={s.nextjsLogo} />
-            </div>
-          </div>
-          <a
-            href="https://github.com/typesense/code-samples/tree/master/typesense-next-search-bar"
-            target="_blank"
-            rel="noopener noreferrer"
-            className={s.githubLink}
-            title="Github repo"
-          >
-            <GithubIcon />
-          </a>
-        </>
-      );
-    }
-    ```
-
-11. Create the types directory and Book type:
+10. Create the types directory and Book type:
 
     ```bash
     mkdir -p types
@@ -673,7 +592,7 @@ Let's create the project structure step by step. After each step, we'll show you
     └── tsconfig.json
     ```
 
-12. Finally, update your `pages/index.tsx` to use these components:
+11. Finally, update your `pages/index.tsx` to use these components:
 
     ```typescript
     import { InstantSearch } from "react-instantsearch";
@@ -728,7 +647,7 @@ Let's create the project structure step by step. After each step, we'll show you
     The browser then opens the connection to Typesense while the page loads. More details [here](/guide/search-ui-components.md#speed-up-the-first-search).
     :::
 
-13. Create a `.env.local` file for local development:
+12. Create a `.env.local` file for local development:
 
     ```bash
     touch .env.local
@@ -744,7 +663,7 @@ Let's create the project structure step by step. After each step, we'll show you
     NEXT_PUBLIC_TYPESENSE_INDEX=books
     ```
 
-14. Run the application:
+13. Run the application:
 
     ```bash
     npm run dev

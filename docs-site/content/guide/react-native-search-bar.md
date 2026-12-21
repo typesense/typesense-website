@@ -345,6 +345,10 @@ Let's create the project structure step by step. After each step, we'll show you
    └── tsconfig.json
    ```
 
+   :::tip Note
+   The `Heading` component only renders the page title and the React Native logo, which isn't the focus of this guide. You can copy it from [`components/Heading.tsx`](https://github.com/typesense/code-samples/blob/master/typesense-react-native-search-bar/components/Heading.tsx).
+   :::
+
 7. Create the `SearchInput` component in `components/SearchInput.tsx`:
 
    ```typescript
@@ -472,101 +476,7 @@ Let's create the project structure step by step. After each step, we'll show you
 
     This component uses the `useHits` hook from `react-instantsearch-core` to automatically receive search results from Typesense. The hook provides the `items` array which updates in real-time as the user types in the search box.
 
-10. Create the `Heading` component in `components/Heading.tsx`:
-
-    ```typescript
-    import React from "react";
-    import { Text, StyleSheet, View, Linking } from "react-native";
-    import Svg, { Circle, G, Ellipse } from "react-native-svg";
-
-    export const Heading = () => {
-      return (
-        <View style={styles.container}>
-          <Text style={styles.title}>Book Search</Text>
-          <View style={styles.poweredBy}>
-            <Text style={styles.poweredByText}>powered by </Text>
-            <Text
-              style={styles.typesenseLink}
-              onPress={() => Linking.openURL("https://typesense.org/")}
-            >
-              type<Text style={styles.typesenseBold}>sense</Text>
-            </Text>
-            <Text style={styles.poweredByText}> & </Text>
-            <ReactNativeLogo size={20} color="#61DAFB" />
-          </View>
-        </View>
-      );
-    };
-
-    function ReactNativeLogo({ size = 120, color = "#61DAFB" }) {
-      return (
-        <Svg
-          width={size}
-          height={size}
-          viewBox="-11.5 -10.23174 23 20.46348"
-          style={styles.logo}
-        >
-          <Circle cx="0" cy="0" r="2.05" fill={color} />
-          <G fill="none" stroke={color} strokeWidth="1">
-            <Ellipse rx="11" ry="4.2" />
-            <Ellipse rx="11" ry="4.2" transform="rotate(60)" />
-            <Ellipse rx="11" ry="4.2" transform="rotate(120)" />
-          </G>
-        </Svg>
-      );
-    }
-
-    const styles = StyleSheet.create({
-      container: {
-        alignItems: "center",
-        justifyContent: "center",
-        paddingVertical: 20,
-        paddingHorizontal: 20,
-      },
-      title: {
-        fontSize: 40,
-        fontWeight: "800",
-        color: "#FFFFFF",
-        marginBottom: 12,
-        letterSpacing: 0.5,
-        textShadowColor: "rgba(0, 0, 0, 0.3)",
-        textShadowOffset: { width: 0, height: 2 },
-        textShadowRadius: 4,
-      },
-      poweredBy: {
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "center",
-        paddingHorizontal: 16,
-        paddingVertical: 8,
-        backgroundColor: "rgba(255, 255, 255, 0.05)",
-        borderRadius: 20,
-        borderWidth: 1,
-        borderColor: "rgba(255, 255, 255, 0.1)",
-      },
-      poweredByText: {
-        fontSize: 14,
-        color: "#AAA",
-        fontWeight: "400",
-        marginRight: 4,
-      },
-      typesenseLink: {
-        fontSize: 14,
-        color: "#FF6B9D",
-        fontWeight: "600",
-        marginRight: 4,
-      },
-      typesenseBold: {
-        fontWeight: "800",
-      },
-      logo: {
-        marginLeft: 4,
-        marginTop: -2,
-      },
-    });
-    ```
-
-11. Finally, update your `App.tsx` to bring everything together:
+10. Finally, update your `App.tsx` to bring everything together:
 
     ```typescript
     import { StatusBar } from "expo-status-bar";
@@ -624,7 +534,7 @@ Let's create the project structure step by step. After each step, we'll show you
 
     This main component wraps the app with the `InstantSearch` provider, which connects all the search components to Typesense. The `searchClient` from our utility file and the `indexName` ("books") are passed to the provider. The `SafeAreaProvider` ensures the app respects device-specific safe areas like notches and home indicators.
 
-12. Your final project structure should look like this:
+11. Your final project structure should look like this:
 
     ```plaintext
     typesense-react-native-search-bar/
@@ -651,7 +561,7 @@ Let's create the project structure step by step. After each step, we'll show you
     └── tsconfig.json
     ```
 
-13. Run the application:
+12. Run the application:
 
     ```bash
     npx expo start

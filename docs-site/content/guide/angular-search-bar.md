@@ -392,7 +392,7 @@ Let's create the project structure step by step. After each step, we'll show you
     Each component points its `styleUrl` at one of these stylesheets, so the files need to exist for the build.
 
     :::tip Note
-    This walkthrough uses component-scoped CSS for styling. Since CSS is not the focus of this article, you can grab the complete stylesheets from the [source code](https://github.com/typesense/code-samples/tree/master/typesense-angular-search-bar).
+    This walkthrough uses component-scoped CSS for styling. Since CSS is not the focus of this article, you can grab the complete stylesheets from the [source code](https://github.com/typesense/code-samples/tree/master/typesense-angular-search-bar). We've also left out the `HeadingComponent`, which only renders the page title and logos. You can copy its files from [`src/app/components/heading`](https://github.com/typesense/code-samples/tree/master/typesense-angular-search-bar/src/app/components/heading) into the `heading` folder you just created.
     :::
 
     Your project structure should now look like this:
@@ -425,86 +425,7 @@ Let's create the project structure step by step. After each step, we'll show you
     └── tsconfig.json
     ```
 
-9. Let's start with the `HeadingComponent`, which shows the page title and a link to the source code. Add the TypeScript file at `src/app/components/heading/heading.component.ts`:
-
-    ```typescript
-    import { Component, ViewEncapsulation, ChangeDetectionStrategy } from '@angular/core';
-
-    @Component({
-      selector: 'app-heading',
-      templateUrl: './heading.component.html',
-      styleUrl: './heading.component.css',
-      changeDetection: ChangeDetectionStrategy.Eager,
-      encapsulation: ViewEncapsulation.None,
-    })
-    export class HeadingComponent {}
-    ```
-
-    Components are standalone by default since Angular 19, so none of the components in this guide set `standalone: true`. Angular 22 also makes `OnPush` the default change detection strategy, and every component here sets `ChangeDetectionStrategy.Eager` to opt back into the classic behavior, where Angular checks the component on every change detection run. `ViewEncapsulation.None` makes this component's styles global instead of scoping them to its own elements.
-
-    Add the template at `src/app/components/heading/heading.component.html`:
-
-    ```html
-    <div class="heading">
-      <h1>Angular Search Bar</h1>
-      <div class="subtitle">
-        powered by
-        <a
-          href="https://typesense.org/"
-          target="_blank"
-          rel="noopener noreferrer"
-          class="typesense"
-        >
-          type<b>sense</b>|
-        </a>
-        &amp;
-        <!-- Angular shield logo -->
-        <svg
-          class="angular-logo"
-          viewBox="0 0 256 272"
-          xmlns="http://www.w3.org/2000/svg"
-        >
-          <path
-            fill="#DD0031"
-            d="M.1 45.522L125.908 0l128.06 45.522-20.6 175.524L125.908 272 18.6 221.046.1 45.522z"
-          />
-          <path
-            fill="#C3002F"
-            d="M255.968 45.522L125.908 0v272l107.41-50.954 20.65-175.524z"
-          />
-          <path
-            fill="#FFF"
-            d="M125.908 31.907L47.47 208.692h29.267l15.78-39.39h66.16l15.78 39.39h29.266L125.908 31.907zm27.21 113.568h-54.42l27.21-65.52 27.21 65.52z"
-          />
-        </svg>
-      </div>
-    </div>
-
-    <a
-      href="https://github.com/typesense/code-samples/tree/master/typesense-angular-search-bar"
-      target="_blank"
-      rel="noopener noreferrer"
-      class="github-link"
-      title="Github repo"
-    >
-      <!-- GitHub icon -->
-      <svg
-        stroke="currentColor"
-        fill="currentColor"
-        stroke-width="0"
-        viewBox="0 0 496 512"
-        height="1em"
-        width="1em"
-        xmlns="http://www.w3.org/2000/svg"
-      >
-        <path
-          d="M165.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6zm-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3zm44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9zM244.8 8C106.1 8 0 113.3 0 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C428.2 457.8 496 362.9 496 252 496 113.3 383.5 8 244.8 8zM97.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1zm-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7zm32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1zm-11.4-14.7c-1.6 1-1.6 3.6 0 5.9 1.6 2.3 4.3 3.3 5.6 2.3 1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2z"
-        ></path>
-      </svg>
-    </a>
-    ```
-
-10. Now let's create the `SearchBarComponent`. Add the TypeScript file at `src/app/components/search-bar/search-bar.component.ts`:
+9. Let's start with the `SearchBarComponent`. Add the TypeScript file at `src/app/components/search-bar/search-bar.component.ts`:
 
     ```typescript
     import { Component, NgZone, OnInit, OnDestroy, ChangeDetectionStrategy } from '@angular/core';
@@ -554,6 +475,8 @@ Let's create the project structure step by step. After each step, we'll show you
       }
     }
     ```
+
+    Components are standalone by default since Angular 19, so none of the components in this guide set `standalone: true`. Angular 22 also makes `OnPush` the default change detection strategy, and every component here sets `ChangeDetectionStrategy.Eager` to opt back into the classic behavior, where Angular checks the component on every change detection run.
 
     The key concept here is the `connectSearchBox` connector from `instantsearch.js`. Instead of using a pre-built UI component (like React InstantSearch's `<SearchBox>`), we use the low-level connector to get the search state and a `refine` function. The connector's render callback fires whenever the search state changes, and we wrap it in `NgZone.run()` so Angular knows to trigger change detection. Since the component uses the `Eager` strategy, that change detection run picks up the plain `query` property. On component destroy, we clean up by removing the widget from the search instance.
 
@@ -611,7 +534,7 @@ Let's create the project structure step by step. After each step, we'll show you
 
     The template uses Angular's `@if` control flow (new in Angular 17) to conditionally show the reset button when there's a query. The input binds its value to the `query` property and calls `onSearch()` on every keystroke.
 
-11. Create the `BookListComponent` at `src/app/components/book-list/book-list.component.ts`:
+10. Create the `BookListComponent` at `src/app/components/book-list/book-list.component.ts`:
 
     ```typescript
     import { Component, NgZone, OnInit, OnDestroy, ChangeDetectionStrategy } from '@angular/core';
@@ -674,7 +597,7 @@ Let's create the project structure step by step. After each step, we'll show you
 
     The template uses Angular's `@for` control flow with `track hit.id` for efficient DOM updates when the results list changes.
 
-12. Create the `BookCardComponent` at `src/app/components/book-card/book-card.component.ts`:
+11. Create the `BookCardComponent` at `src/app/components/book-card/book-card.component.ts`:
 
     ```typescript
     import { Component, Input, ChangeDetectionStrategy } from '@angular/core';
@@ -746,7 +669,7 @@ Let's create the project structure step by step. After each step, we'll show you
     </div>
     ```
 
-13. Finally, update the root `AppComponent` to bring everything together. Replace the contents of `src/app/app.component.ts`:
+12. Finally, update the root `AppComponent` to bring everything together. Replace the contents of `src/app/app.component.ts`:
 
     ```typescript
     import { Component, ChangeDetectionStrategy } from '@angular/core';
@@ -823,7 +746,7 @@ Let's create the project structure step by step. After each step, we'll show you
     curl -o public/favicon.png https://raw.githubusercontent.com/typesense/code-samples/master/typesense-angular-search-bar/public/favicon.png
     ```
 
-14. Run the application:
+13. Run the application:
 
     ```bash
     npm start
