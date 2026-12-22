@@ -93,13 +93,44 @@ docker run -d -p 5432:5432 \
 
 ## Step 2: Initialize your Deno project
 
-Create the project and add dependencies:
+Create the project folder:
 
 ```bash
 mkdir typesense-deno-hono-search-app
 cd typesense-deno-hono-search-app
+```
 
-deno add jsr:@hono/hono@4.13.27 npm:postgres@3.4.11 npm:typesense@3.3.0
+Deno has no bundler or build step, so there is no `tsconfig.json` to generate. Instead, create `deno.json` in the project root:
+
+```json
+{
+  "name": "typesense-deno-hono-full-text-search",
+  "version": "1.0.0",
+  "exports": "./src/server.ts",
+  "tasks": {
+    "dev": "deno run --allow-net --allow-env --allow-read --allow-sys --env-file=.env --watch src/server.ts",
+    "start": "deno run --allow-net --allow-env --allow-read --allow-sys --env-file=.env src/server.ts",
+    "db:migrate": "deno run --allow-net --allow-env --allow-read --allow-sys --env-file=.env src/migrate.ts",
+    "check": "deno check src/server.ts src/migrate.ts"
+  },
+  "imports": {
+    "hono": "jsr:@hono/hono@4.13.27",
+    "hono/cors": "jsr:@hono/hono@4.13.27/cors",
+    "postgres": "npm:postgres@3.4.11",
+    "typesense": "npm:typesense@3.3.0"
+  },
+  "compilerOptions": {
+    "strict": true
+  },
+  "fmt": {
+    "include": [
+      "src/"
+    ],
+    "lineWidth": 100,
+    "singleQuote": true
+  },
+  "nodeModulesDir": "auto"
+}
 ```
 
 What each dependency does:
@@ -107,8 +138,6 @@ What each dependency does:
 - **@hono/hono** - Small, fast web framework that runs on `Deno.serve`
 - **postgres** - PostgreSQL client for JavaScript, used here with hand-written SQL
 - **typesense** - Official Typesense client
-
-Deno has no bundler or build step, so there is no `tsconfig.json` to generate. Instead, replace the generated `deno.json` with the sample's [`deno.json`](https://github.com/typesense/code-samples/blob/master/typesense-deno-hono-full-text-search/deno.json).
 
 The `--env-file` flag is built into Deno, so no dotenv package is needed.
 
@@ -570,121 +599,62 @@ async function importBatch(documents: BookDocument[]): Promise<number> {
   return documents.length;
 }
 
-export async function runFullSync(): Promise<SyncResult> {
-  const startedAt = await dbNow();
-  console.log(`Full sync started, stamped ${startedAt.toISOString()}`);
-
-  let lastId = 0;
-  let upserted = 0;
-  let failed = false;
-
-  while (true) {
-    let batch: Book[];
-    try {
-      batch = await fetchActiveBooksAfterId(lastId, BATCH_SIZE);
-    } catch (error) {
-      console.error('Full sync: database read failed:', error);
-      failed = true;
-      break;
-    }
-
-    if (batch.length === 0) break;
-    lastId = batch[batch.length - 1].id;
-
-    try {
-      upserted += await importBatch(batch.map(mapBookToDocument));
-      console.log(`Full sync: ${upserted} books indexed so far.`);
-    } catch (error) {
-      console.error('Full sync: Typesense import failed:', error);
-      failed = true;
-      break;
-    }
-  }
-
-  if (failed) {
-    console.warn(
-      `Full sync incomplete after ${upserted} books; last sync time stays at ${lastSyncTime.toISOString()}`,
-    );
-  } else {
-    lastSyncTime = startedAt;
-    console.log(`Full sync completed: ${upserted} books indexed.`);
-  }
-
-  return { startedAt, upserted, deleted: 0, failed };
+export function runFullSync(): Promise<SyncResult> {
+  return syncBooks();
 }
 
-export async function runIncrementalSync(): Promise<SyncResult> {
+export function runIncrementalSync(): Promise<SyncResult> {
+  return syncBooks(lastSyncTime);
+}
+
+async function syncBooks(since?: Date): Promise<SyncResult> {
   const startedAt = await dbNow();
-  const since = lastSyncTime;
-  console.log(`Incremental sync started for changes after ${since.toISOString()}`);
+  if (since) {
+    console.log(`Incremental sync started for changes after ${since.toISOString()}`);
+  } else {
+    console.log(`Full sync started, stamped ${startedAt.toISOString()}`);
+  }
 
   let upserted = 0;
   let deleted = 0;
-  let failed = false;
+  try {
+    let lastId = 0;
+    while (true) {
+      const batch = since
+        ? await fetchBooksUpdatedSince(since, lastId, BATCH_SIZE)
+        : await fetchActiveBooksAfterId(lastId, BATCH_SIZE);
+      if (batch.length === 0) break;
 
-  let lastUpsertId = 0;
-  while (!failed) {
-    let batch: Book[];
-    try {
-      batch = await fetchBooksUpdatedSince(since, lastUpsertId, BATCH_SIZE);
-    } catch (error) {
-      console.error('Incremental sync: database read failed during upsert phase:', error);
-      failed = true;
-      break;
-    }
-
-    if (batch.length === 0) break;
-    lastUpsertId = batch[batch.length - 1].id;
-
-    try {
       upserted += await importBatch(batch.map(mapBookToDocument));
-    } catch (error) {
-      console.error('Incremental sync: Typesense import failed:', error);
-      failed = true;
-      break;
+      lastId = batch[batch.length - 1].id;
+      if (!since) console.log(`Full sync: ${upserted} books indexed so far.`);
     }
+
+    // A full sync must also remove books that were soft-deleted in PostgreSQL.
+    let lastDeleteId = 0;
+    while (true) {
+      const batch = await fetchBooksDeletedSince(since ?? EPOCH, lastDeleteId, BATCH_SIZE);
+      if (batch.length === 0) break;
+
+      const ids = batch.map((row) => row.id);
+      const result = await typesenseClient.collections(BOOKS_COLLECTION_NAME).documents().delete({
+        filter_by: `id:=[${ids.join(',')}]`,
+      });
+      deleted += result.num_deleted;
+      lastDeleteId = batch[batch.length - 1].id;
+    }
+  } catch (error) {
+    console.error('Sync failed. Keeping the previous sync time for the next retry.', error);
+    return { startedAt, upserted, deleted, failed: true };
   }
 
-  let lastDeleteId = 0;
-  while (!failed) {
-    let batch: { id: number }[];
-    try {
-      batch = await fetchBooksDeletedSince(since, lastDeleteId, BATCH_SIZE);
-    } catch (error) {
-      console.error('Incremental sync: database read failed during delete phase:', error);
-      failed = true;
-      break;
-    }
-
-    if (batch.length === 0) break;
-    lastDeleteId = batch[batch.length - 1].id;
-
-    for (const row of batch) {
-      try {
-        await deleteBookDocument(row.id);
-        deleted++;
-      } catch (error) {
-        console.error(`Incremental sync: failed to delete document ${row.id}:`, error);
-        failed = true;
-        break;
-      }
-    }
-  }
-
-  if (failed) {
-    console.warn(
-      `Incremental sync incomplete; last sync time stays at ${lastSyncTime.toISOString()} so the next run retries it`,
-    );
+  lastSyncTime = startedAt;
+  if (since) {
+    console.log(`Incremental sync completed: ${upserted} upserted, ${deleted} deleted.`);
   } else {
-    lastSyncTime = startedAt;
-    if (upserted || deleted) {
-      console.log(`Incremental sync completed: ${upserted} upserted, ${deleted} deleted.`);
-    } else {
-      console.log('Incremental sync completed: no changes.');
-    }
+    console.log(`Full sync completed: ${upserted} books indexed.`);
   }
-
-  return { startedAt, upserted, deleted, failed };
+  return { startedAt, upserted, deleted, failed: false };
 }
 
 export async function determineAndRunStartupSync(): Promise<void> {
@@ -701,6 +671,8 @@ export async function determineAndRunStartupSync(): Promise<void> {
   await runIncrementalSync();
 }
 ```
+
+Both full and incremental syncs remove soft-deleted books from Typesense before saving `lastSyncTime`.
 
 On startup, an empty collection triggers a full sync. A collection that already holds documents triggers an incremental sync from epoch, which backfills anything that changed while the process was down.
 
@@ -756,7 +728,7 @@ The `syncInProgress` guard stops a slow run from overlapping the next tick.
 
 ## Step 10: Build the CRUD API with real-time sync
 
-Add this to `src/routes/books.ts`. Each write syncs the book to Typesense before it sends the HTTP response:
+Add this to `src/routes/books.ts`. Each write waits for the Typesense request before sending the HTTP response. If indexing fails, the write still succeeds in PostgreSQL and the background worker retries the change:
 
 ```typescript
 import { Hono } from 'hono';
@@ -992,7 +964,7 @@ Server is running on http://localhost:3000
 
 ## Testing the API
 
-**Create a book** - syncs to Typesense immediately:
+**Create a book**:
 
 ```bash
 curl -X POST http://localhost:3000/books \
