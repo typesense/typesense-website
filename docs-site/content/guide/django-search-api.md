@@ -397,7 +397,7 @@ Fields marked `facet: True` can be used for filtering and aggregation in search 
 
 Create `books/search/sync.py` using the complete file below. It implements two sync patterns.
 
-- **Paginated full sync** (`run_full_sync`) reads active books in batches of 1,000 when the Typesense collection is empty or you request a manual sync.
+- **Paginated full sync** (`run_full_sync`) runs on startup and when you request a manual sync. It indexes active books and removes soft-deleted books in batches of 1,000.
 - **Incremental sync** (`run_incremental_sync`) checks `updated_at` for inserts and updates, then checks `deleted_at` for soft deletes.
 
 ### Why use an upsert?
@@ -405,17 +405,19 @@ Create `books/search/sync.py` using the complete file below. It implements two s
 The request handler and the background worker can both send *The Django Book* to Typesense. A second `create` with ID `"1"` would fail. An `upsert` creates the document if it's missing or replaces it if it exists. That's why we send the complete book even when only the rating count changes.
 
 ```python
-typesense_client.collections[BOOKS_COLLECTION_NAME].documents.import_(documents, {'action': 'upsert'})
+results = collection.documents.import_(documents, {'action': 'upsert'})
 ```
 
-The import endpoint returns a result for each document. The sample logs import exceptions but can still advance the sync time. Before relying on retries in production, check every document result and save the timestamp only after all imports and deletes succeed.
+Typesense returns a result for each document. If 999 books succeed and one fails, we keep the previous sync time. After you correct the rejected book, the next run can safely resend the other 999 books with the same IDs.
 
 ### How do we find deleted books?
 
 `Book.objects` hides soft-deleted books. We use `Book.all_objects` here because we still need their IDs to remove them from Typesense.
 
 ```python
-deleted_books = Book.all_objects.filter(deleted_at__gt=current_last_sync)
+deleted = Book.all_objects.filter(deleted_at__isnull=False)
+if since is not None:
+    deleted = deleted.filter(deleted_at__gt=since)
 ```
 
 ::: details View books/search/sync.py
@@ -432,6 +434,7 @@ logger = logging.getLogger(__name__)
 
 # Thread-safe sync state
 _sync_lock = threading.Lock()
+_run_lock = threading.Lock()
 _last_sync_time = datetime.datetime(1970, 1, 1, tzinfo=datetime.timezone.utc)
 
 BATCH_SIZE = 1000
@@ -457,98 +460,54 @@ def _map_book_to_document(book):
     }
 
 def run_full_sync():
-    logger.info('Running full sync...')
-    from books.models import Book
-
-    last_id = 0
-    total_processed = 0
-
-    while True:
-        try:
-            books = list(Book.objects.filter(id__gt=last_id).order_by('id')[:BATCH_SIZE])
-        except Exception as err:
-            logger.error('Database error during full sync fetching: %s', err)
-            break
-
-        if not books:
-            break
-
-        last_id = books[-1].id
-        documents = [_map_book_to_document(b) for b in books]
-
-        try:
-            typesense_client.collections[BOOKS_COLLECTION_NAME].documents.import_(documents, {'action': 'upsert'})
-            total_processed += len(documents)
-            logger.info('Full sync: Processed %d books.', total_processed)
-        except Exception as err:
-            logger.error('Error importing documents during full sync: %s', err)
-            break
-
-    _set_last_sync_time(timezone.now())
-    logger.info('Full sync completed.')
+    with _run_lock:
+        _sync_books()
 
 def run_incremental_sync():
-    sync_started_at = timezone.now()
-    current_last_sync = get_last_sync_time()
+    with _run_lock:
+        _sync_books(get_last_sync_time())
 
-    logger.info('Running incremental sync since %s...', current_last_sync.isoformat())
+def _sync_books(since=None):
     from books.models import Book
 
-    # 1. Upsert newly created or updated books — paginated
-    last_id = 0
-    total_upserted = 0
+    sync_started_at = timezone.now()
+    collection = typesense_client.collections[BOOKS_COLLECTION_NAME]
+    active = Book.objects.all()
+    deleted = Book.all_objects.filter(deleted_at__isnull=False)
+    if since is None:
+        logger.info('Running full sync...')
+    else:
+        logger.info('Running incremental sync since %s...', since.isoformat())
+        active = active.filter(updated_at__gt=since)
+        deleted = deleted.filter(deleted_at__gt=since)
 
+    last_id = 0
     while True:
-        batch = list(
-            Book.objects.filter(updated_at__gt=current_last_sync, id__gt=last_id)
-            .order_by('id')[:BATCH_SIZE]
-        )
+        batch = list(active.filter(id__gt=last_id).order_by('id')[:BATCH_SIZE])
         if not batch:
             break
-
+        documents = [_map_book_to_document(book) for book in batch]
+        results = collection.documents.import_(documents, {'action': 'upsert'})
+        if len(results) != len(documents):
+            raise RuntimeError('Incomplete Typesense import response')
+        for book, result in zip(batch, results):
+            if not result.get('success'):
+                logger.error('Typesense rejected book %s: %s', book.id, result.get('error'))
+                raise RuntimeError(f'Failed to index book {book.id}')
         last_id = batch[-1].id
-        documents = [_map_book_to_document(b) for b in batch]
 
-        try:
-            typesense_client.collections[BOOKS_COLLECTION_NAME].documents.import_(documents, {'action': 'upsert'})
-            total_upserted += len(documents)
-        except Exception as err:
-            logger.error('Error upserting documents in incremental sync: %s', err)
+    last_id = 0
+    while True:
+        ids = list(deleted.filter(id__gt=last_id).order_by('id')
+                   .values_list('id', flat=True)[:BATCH_SIZE])
+        if not ids:
+            break
+        collection.documents.delete({'filter_by': f'id:=[{",".join(map(str, ids))}]'})
+        last_id = ids[-1]
 
-    if total_upserted:
-        logger.info('Incremental sync: Upserted %d books.', total_upserted)
-
-    # 2. Delete soft-deleted books
-    deleted_books = Book.all_objects.filter(deleted_at__gt=current_last_sync)
-
-    if deleted_books.exists():
-        for book in deleted_books:
-            try:
-                typesense_client.collections[BOOKS_COLLECTION_NAME].documents[str(book.id)].delete()
-                logger.info('Incremental sync: Deleted book %d from Typesense.', book.id)
-            except Exception as err:
-                if not (hasattr(err, 'status_code') and err.status_code == 404):
-                    logger.error('Error deleting book %d from Typesense: %s', book.id, err)
-
+    # Only advance after every import and deletion succeeds.
     _set_last_sync_time(sync_started_at)
-    logger.info('Incremental sync completed.')
-
-def determine_and_run_startup_sync():
-    from books.models import Book
-
-    try:
-        search_stats = typesense_client.collections[BOOKS_COLLECTION_NAME].retrieve()
-        doc_count = search_stats.get('num_documents', 0)
-
-        if doc_count == 0:
-            run_full_sync()
-        else:
-            # Set last_sync_time to epoch so incremental sync picks up
-            # any records that may have been missed while Typesense was down.
-            _set_last_sync_time(datetime.datetime(1970, 1, 1, tzinfo=datetime.timezone.utc))
-            run_incremental_sync()
-    except Exception as error:
-        logger.error('Error during startup sync: %s', error)
+    logger.info('%s sync completed.', 'Full' if since is None else 'Incremental')
 ```
 
 :::
@@ -557,7 +516,7 @@ Sync design highlights:
 
 - **`threading.Lock`** ensures thread-safe reads and updates to `_last_sync_time` when accessed concurrently by background worker threads and API request handlers.
 - **Keyset pagination (`BATCH_SIZE = 1000`)** fetches active books in fixed chunks using `id__gt=last_id` for both full and incremental syncs.
-- **Startup sync recovery** sets `_last_sync_time` to epoch on boot when Typesense already contains data, which lets the worker retry changes made while the app was offline.
+- **Startup sync recovery** replays active books and soft deletes. We record the time the run started only after every batch succeeds. If a book changes while the run is in progress, the next run can still pick it up.
 
 ## Step 9: Add the background sync worker
 
@@ -624,7 +583,7 @@ To wire this up cleanly when Django boots, define the `books/search/__init__.py`
 ```python
 from .client import typesense_client
 from .collections import BOOKS_COLLECTION_NAME, initialize_typesense
-from .sync import run_full_sync, run_incremental_sync, determine_and_run_startup_sync, get_last_sync_time
+from .sync import run_full_sync, run_incremental_sync, get_last_sync_time
 from .worker import start_background_sync_worker, get_sync_status
 ```
 
@@ -652,7 +611,7 @@ class BooksConfig(AppConfig):
 
         from .search import (
             initialize_typesense,
-            determine_and_run_startup_sync,
+            run_full_sync,
             start_background_sync_worker
         )
         import threading
@@ -664,9 +623,9 @@ class BooksConfig(AppConfig):
 
                 logger.info('Running startup sync...')
                 try:
-                    determine_and_run_startup_sync()
+                    run_full_sync()
                 except Exception as sync_err:
-                    logger.warning('Startup sync skipped (database might not be migrated yet): %s', sync_err)
+                    logger.warning('Startup sync failed, the worker will retry: %s', sync_err)
 
                 start_background_sync_worker()
             except Exception as e:
@@ -987,11 +946,11 @@ If the initial write to Typesense fails, the periodic sync can pick up the chang
 
 ### Recovering from an interrupted sync
 
-`POST /sync/` rereads active books. It skips soft-deleted rows, and a failed batch can still advance the timestamp. For a full rebuild, load active rows into a fresh collection and check the import results before switching searches to it.
+If an import or delete fails, `POST /sync/` returns HTTP 500. Check `GET /sync/status/` to confirm that `lastSyncTime` hasn't advanced. Fix the error and retry `POST /sync/` to replay the whole table. The scheduled worker retries changes since the last successful run.
 
 ### Handling concurrent writes
 
-`threading.Lock` protects the timestamp within a process. It doesn't serialize a manual sync and a scheduled run. Run them through the same worker and record the start time of the last successful run in PostgreSQL.
+`_run_lock` lets only one startup, manual or scheduled sync run at a time within a process. Separate Django processes don't share this lock. In a multi-process deployment, route sync requests through one worker.
 
 ### Restrict CORS origins
 

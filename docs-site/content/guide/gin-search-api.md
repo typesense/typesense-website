@@ -466,7 +466,7 @@ func GetBooksByUpdatedAtPaginated(ctx context.Context, since time.Time, page int
 		Where("updated_at > ?", since).
 		Offset(offset).
 		Limit(pageSize).
-		Order("updated_at ASC").
+		Order("updated_at ASC, id ASC").
 		Find(&books).Error
 	return books, err
 }
@@ -500,25 +500,13 @@ func GetTotalBooksCount(ctx context.Context) (int64, error) {
 	return count, err
 }
 
-// GetLatestUpdatedAt returns the most recent updated_at timestamp across all books.
-// Used on startup to seed lastSyncTime so already-synced data is not re-synced.
-func GetLatestUpdatedAt(ctx context.Context) (time.Time, error) {
-	var result struct{ T time.Time }
-	err := DB.WithContext(ctx).
-		Model(&models.Book{}).
-		Select("MAX(updated_at) as t").
-		Scan(&result).Error
-	return result.T, err
-}
-
-// GetDeletedBooks fetches soft-deleted books since a given time
-func GetDeletedBooks(ctx context.Context, since time.Time) ([]models.Book, error) {
-	var books []models.Book
-	err := DB.WithContext(ctx).
-		Unscoped().
-		Where("deleted_at > ?", since).
-		Find(&books).Error
-	return books, err
+// GetDeletedBookIDs returns one page of IDs, including rows hidden by GORM.
+func GetDeletedBookIDs(ctx context.Context, since time.Time, lastID uint, limit int) ([]uint, error) {
+	var ids []uint
+	err := DB.WithContext(ctx).Unscoped().Model(&models.Book{}).
+		Where("deleted_at > ? AND id > ?", since, lastID).
+		Order("id ASC").Limit(limit).Pluck("id", &ids).Error
+	return ids, err
 }
 
 // SaveBook creates or updates a book
@@ -596,16 +584,6 @@ func InitializeCollections(ctx context.Context) error {
 	}
 
 	return nil
-}
-
-// CollectionDocumentCount returns the number of documents in the books collection.
-// Returns 0 on any error (treated as empty).
-func CollectionDocumentCount(ctx context.Context) int64 {
-	coll, err := Client.Collection(config.BookCollection).Retrieve(ctx)
-	if err != nil || coll.NumDocuments == nil {
-		return 0
-	}
-	return *coll.NumDocuments
 }
 ```
 
@@ -882,26 +860,31 @@ Add this to `search/worker.go`.
 
 Think of `StartSyncWorker` as a background job that wakes up every 60 seconds, syncs any changed books to Typesense, then goes back to sleep. It runs in its own goroutine so the HTTP server handles requests at the same time - the two never block each other.
 
-On startup, the worker checks whether Typesense already has data before deciding how to sync:
+The sync timestamp lives in memory. On startup, Gin starts from zero time even when Typesense already has documents. It upserts all active books and removes soft-deleted books. This picks up edits and deletions made while the server was offline.
 
-- **Typesense is empty** (first run or fresh instance): the worker starts from zero time and indexes all active books in PostgreSQL.
-- **Typesense already has data** (server restart): seeds `lastSyncTime` from `MAX(updated_at)` of the PostgreSQL table, then runs an incremental sync - only records changed since that timestamp are synced. This avoids reindexing the table, but it can skip changes made while the worker was offline.
-
-During periodic sync, notice where we call `SetLastSyncTime`. If either step fails, `continue` skips that call.
+Startup, scheduled and manual syncs all call `RunSync`. The mutex prevents two runs in the same process from overlapping. Notice that we save the new timestamp only after both steps succeed.
 
 ```go
-newSyncTime, err := SyncBooksToTypesense(workerCtx, lastSyncTime)
-if err != nil {
-	log.Printf("Periodic sync failed: %v", err)
-	continue
-}
-if cfg.EnableSoftDelete {
-	if err := handleSoftDeletes(workerCtx, lastSyncTime); err != nil {
-		log.Printf("Soft delete sync failed: %v", err)
-		continue
+func RunSync(ctx context.Context, includeDeletes bool) (time.Time, int, error) {
+	syncRunMu.Lock()
+	defer syncRunMu.Unlock()
+
+	lastSyncTime := GetLastSyncTime()
+	newSyncTime, err := SyncBooksToTypesense(ctx, lastSyncTime)
+	if err != nil {
+		return lastSyncTime, 0, err
 	}
+
+	deletedCount := 0
+	if includeDeletes {
+		deletedCount, err = syncSoftDeletes(ctx, lastSyncTime)
+		if err != nil {
+			return lastSyncTime, 0, err
+		}
+	}
+	SetLastSyncTime(newSyncTime)
+	return newSyncTime, deletedCount, nil
 }
-SetLastSyncTime(newSyncTime)
 ```
 
 Calling `StopSyncWorker()` cancels the context and lets the worker exit.
@@ -922,9 +905,9 @@ import (
 )
 
 var (
-	workerCtx         context.Context
-	workerCancel      context.CancelFunc
-	workerStartedOnce sync.Once
+	workerCtx    context.Context
+	workerCancel context.CancelFunc
+	syncRunMu    sync.Mutex
 )
 
 // StartSyncWorker starts a background worker that periodically syncs database changes to Typesense
@@ -934,29 +917,12 @@ func StartSyncWorker(ctx context.Context, cfg *SyncConfig) {
 
 	log.Printf("Starting sync worker with interval: %d seconds", cfg.SyncIntervalSec)
 
-	workerStartedOnce.Do(func() {
-		time.Sleep(2 * time.Second)
-
-		if CollectionDocumentCount(workerCtx) > 0 {
-			// Typesense already has data — seed from DB's latest updated_at
-			// so we only pick up records changed since the last known state.
-			if latest, err := store.GetLatestUpdatedAt(workerCtx); err == nil && !latest.IsZero() {
-				SetLastSyncTime(latest)
-				log.Printf("Typesense already populated, seeding sync time from DB: %s", latest.Format(time.RFC3339))
-			}
-		} else {
-			// Typesense is empty — full sync from zero time
-			log.Printf("Typesense collection is empty, running full sync")
-		}
-
-		lastSyncTime := GetLastSyncTime()
-		if newSyncTime, err := SyncBooksToTypesense(workerCtx, lastSyncTime); err != nil {
-			log.Printf("Initial sync failed: %v", err)
-		} else {
-			SetLastSyncTime(newSyncTime)
-			log.Printf("Initial sync completed at %s", newSyncTime.Format(time.RFC3339))
-		}
-	})
+	// The in-memory checkpoint starts at zero, even if Typesense already has books.
+	if syncedAt, _, err := RunSync(workerCtx, cfg.EnableSoftDelete); err != nil {
+		log.Printf("Initial sync failed: %v", err)
+	} else {
+		log.Printf("Initial sync completed at %s", syncedAt.Format(time.RFC3339))
+	}
 
 	ticker := time.NewTicker(time.Duration(cfg.SyncIntervalSec) * time.Second)
 	defer ticker.Stop()
@@ -965,19 +931,9 @@ func StartSyncWorker(ctx context.Context, cfg *SyncConfig) {
 		select {
 		case <-ticker.C:
 			log.Printf("Running periodic sync...")
-			lastSyncTime := GetLastSyncTime()
-			newSyncTime, err := SyncBooksToTypesense(workerCtx, lastSyncTime)
-			if err != nil {
+			if _, _, err := RunSync(workerCtx, cfg.EnableSoftDelete); err != nil {
 				log.Printf("Periodic sync failed: %v", err)
-				continue
 			}
-			if cfg.EnableSoftDelete {
-				if err := handleSoftDeletes(workerCtx, lastSyncTime); err != nil {
-					log.Printf("Soft delete sync failed: %v", err)
-					continue
-				}
-			}
-			SetLastSyncTime(newSyncTime)
 		case <-workerCtx.Done():
 			log.Println("Sync worker stopped")
 			SetSyncWorkerRunning(false)
@@ -993,28 +949,42 @@ func StopSyncWorker() {
 	}
 }
 
-func handleSoftDeletes(ctx context.Context, lastSyncTime time.Time) error {
-	deletedBooks, err := store.GetDeletedBooks(ctx, lastSyncTime)
+// RunSync serializes startup, periodic and manual syncs within this process.
+func RunSync(ctx context.Context, includeDeletes bool) (time.Time, int, error) {
+	syncRunMu.Lock()
+	defer syncRunMu.Unlock()
+
+	lastSyncTime := GetLastSyncTime()
+	newSyncTime, err := SyncBooksToTypesense(ctx, lastSyncTime)
 	if err != nil {
-		return err
+		return lastSyncTime, 0, err
 	}
 
-	if len(deletedBooks) == 0 {
-		return nil
+	deletedCount := 0
+	if includeDeletes {
+		deletedCount, err = syncSoftDeletes(ctx, lastSyncTime)
+		if err != nil {
+			return lastSyncTime, 0, err
+		}
 	}
+	SetLastSyncTime(newSyncTime)
+	return newSyncTime, deletedCount, nil
+}
 
-	deletedIDs := make([]uint, 0, len(deletedBooks))
-	for _, book := range deletedBooks {
-		deletedIDs = append(deletedIDs, book.ID)
+func syncSoftDeletes(ctx context.Context, since time.Time) (int, error) {
+	lastID := uint(0)
+	total := 0
+	for {
+		ids, err := store.GetDeletedBookIDs(ctx, since, lastID, DefaultSyncConfig().PageSize)
+		if err != nil || len(ids) == 0 {
+			return total, err
+		}
+		if err := SyncSoftDeletesToTypesense(ctx, ids); err != nil {
+			return total, err
+		}
+		total += len(ids)
+		lastID = ids[len(ids)-1]
 	}
-
-	log.Printf("Found %d soft-deleted books to sync to Typesense", len(deletedIDs))
-
-	if err := SyncSoftDeletesToTypesense(ctx, deletedIDs); err != nil {
-		return err
-	}
-
-	return nil
 }
 
 // SyncBookOnUpdate handles real-time sync when a book is created or updated
@@ -1305,7 +1275,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/typesense/code-samples/typesense-gin-full-text-search/config"
 	"github.com/typesense/code-samples/typesense-gin-full-text-search/search"
-	"github.com/typesense/code-samples/typesense-gin-full-text-search/store"
 	"github.com/typesense/typesense-go/v4/typesense/api"
 	"github.com/typesense/typesense-go/v4/typesense/api/pointer"
 )
@@ -1364,13 +1333,7 @@ func searchBooks(c *gin.Context) {
 
 // syncDatabaseToTypesense triggers an immediate sync from database to Typesense
 func syncDatabaseToTypesense(c *gin.Context) {
-	ctx := c.Request.Context()
-
-	// Get last sync time from global state
-	lastSyncTime := search.GetLastSyncTime()
-
-	// Perform regular book sync (inserts and updates)
-	newSyncTime, err := search.SyncBooksToTypesense(ctx, lastSyncTime)
+	newSyncTime, deletedCount, err := search.RunSync(c.Request.Context(), true)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{
 			"error":   "Sync failed",
@@ -1379,39 +1342,11 @@ func syncDatabaseToTypesense(c *gin.Context) {
 		return
 	}
 
-	// Handle soft deletes
-	deletedBooks, err := store.GetDeletedBooks(ctx, lastSyncTime)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"error":   "Failed to fetch deleted books",
-			"message": err.Error(),
-		})
-		return
-	}
-
-	if len(deletedBooks) > 0 {
-		deletedIDs := make([]uint, 0, len(deletedBooks))
-		for _, book := range deletedBooks {
-			deletedIDs = append(deletedIDs, book.ID)
-		}
-
-		if err := search.SyncSoftDeletesToTypesense(ctx, deletedIDs); err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{
-				"error":   "Failed to sync deletions",
-				"message": err.Error(),
-			})
-			return
-		}
-	}
-
-	// Update global sync time
-	search.SetLastSyncTime(newSyncTime)
-
 	c.JSON(http.StatusOK, gin.H{
 		"message":      "Sync completed",
 		"newSyncTime":  newSyncTime.Format(time.RFC3339),
 		"syncedAt":     time.Now().Format(time.RFC3339),
-		"deletedBooks": len(deletedBooks),
+		"deletedBooks": deletedCount,
 	})
 }
 
@@ -1539,7 +1474,6 @@ Server starting on port 3000
 Sync worker started with interval: 60 seconds
 [GIN-debug] Listening and serving HTTP on :3000
 Starting sync worker with interval: 60 seconds
-Typesense collection is empty, running full sync
 Starting incremental sync from database to Typesense since 0001-01-01T00:00:00Z
 No changes to sync
 Initial sync completed at 2026-02-25T11:30:41+05:30
@@ -1653,7 +1587,7 @@ The periodic sync is the safety net. Even if the real-time async goroutine fails
 
 ### Recovering after a restart
 
-If the newest row was updated at 10:05 while Gin was down, starting the next sync after 10:05 skips that row. `POST /sync` uses the same timestamp. Persist the last successful sync time in PostgreSQL and resume from there, including soft deletes. If you don't have that timestamp, rebuild the index from active rows.
+The startup sync reads the entire catalog in pages. For a large catalog, you can persist the start time of the last successful run in PostgreSQL and resume from there. The latest `updated_at` in PostgreSQL can't tell you which writes reached Typesense. If you recreate the collection, start from zero time again.
 
 ### Handling concurrent writes
 
