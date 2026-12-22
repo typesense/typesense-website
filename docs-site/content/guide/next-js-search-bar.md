@@ -2,7 +2,7 @@
 description: "Build a search interface in a Next.js (React) app using Typesense via instantsearch.js and the typesense-instantsearch-adapter, from setup to deployed UI."
 ---
 
-# Building a Search Bar in Next.JS
+# Building a Search Bar in Next.js
 
 Adding full-text search capabilities to your React/Next.js projects has never been easier. This walkthrough will take you through all the steps required to build a simple book search application using Next.js and the Typesense ecosystem.
 
@@ -23,9 +23,9 @@ What sets Typesense apart:
 
 ## Prerequisites
 
-This guide will use [NextJS](https://nextjs.org/), a [React](https://react.dev/) framework for building full-stack web applications.
+This guide will use [Next.js](https://nextjs.org/), a [React](https://react.dev/) framework for building full-stack web applications.
 
-Please ensure you have [Node.js](https://nodejs.org/en) and [Docker](https://docs.docker.com/get-docker/) installed on your machine before proceeding. You will need it to run a typesense server locally and load it with some data. This will be used as a backend for this project.
+Please ensure you have [Node.js](https://nodejs.org/en) (version 20.19 or later on Node.js 20, 22.13 or later on Node.js 22, or Node.js 24 and later) and [Docker](https://docs.docker.com/get-docker/) installed on your machine before proceeding. You will need it to run a typesense server locally and load it with some data. This will be used as a backend for this project.
 
 This guide will use a Linux environment, but you can adapt the commands to your operating system.
 
@@ -46,12 +46,12 @@ Once Docker is installed, you can run a Typesense container in the background us
 
   ```bash
   export TYPESENSE_API_KEY=xyz
-    docker run -p 8108:8108 \
-      -v"$(pwd)"/typesense-data:/data typesense/typesense:{{ $site.themeConfig.typesenseLatestVersion }} \
-      --data-dir /data \
-      --api-key=$TYPESENSE_API_KEY \
-      --enable-cors \
-      -d
+  docker run -d -p 8108:8108 \
+    -v "$(pwd)"/typesense-data:/data \
+    typesense/typesense:{{ $site.themeConfig.typesenseLatestVersion }} \
+    --data-dir /data \
+    --api-key=$TYPESENSE_API_KEY \
+    --enable-cors
   ```
 
     </template>
@@ -67,7 +67,7 @@ Once Docker is installed, you can run a Typesense container in the background us
 
   ```shell
   CONTAINER ID   IMAGE                      COMMAND                  CREATED       STATUS       PORTS                                         NAMES
-  82dd6bdfaf66   typesense/typesense:latest   "/opt/typesense-serv…"   1 min ago   Up 1 minutes   0.0.0.0:8108->8108/tcp, [::]:8108->8108/tcp   nostalgic_babbage
+  82dd6bdfaf66   typesense/typesense:{{ $site.themeConfig.typesenseLatestVersion }}     "/opt/typesense-serv…"   1 min ago   Up 1 minutes   0.0.0.0:8108->8108/tcp, [::]:8108->8108/tcp   nostalgic_babbage
   ```
 
 - That's it! You are now ready to create collections and load data into your Typesense server.
@@ -119,7 +119,7 @@ Now that the collection is set up, we can load the sample dataset.
     gunzip books.jsonl.gz
     ```
 
-3. Load the dataset in to Typesense:
+3. Load the dataset into Typesense:
 
     ```shell
     curl "http://localhost:8108/collections/books/documents/import" \
@@ -137,22 +137,31 @@ Now you're ready to actually build the application.
 Create a new Next.js project using this command:
 
 ```shell
-npx create-next-app@latest typesense-next-search-bar
+npx create-next-app@16.1.1 typesense-next-search-bar --ts --eslint --no-tailwind --no-src-dir --no-app --no-react-compiler --import-alias "@/*" --use-npm
 ```
 
-This will ask you a bunch of questions, just go with the default choices. It's good enough for most people.
+The flags answer the setup questions for you: TypeScript, ESLint, no Tailwind CSS, no `src/` directory, the Pages Router instead of the App Router (`--no-app`), no React Compiler and the default `@/*` import alias. This walkthrough uses the Pages Router, so you want to keep `--no-app`.
 
-Once your project scaffolding is ready, you need to install these three dependencies that will help you with implementing the search functionality. Use this command to install them:
+Once your project scaffolding is ready, navigate to the project directory:
 
 ```shell
-npm i typesense typesense-instantsearch-adapter react-instantsearch
+cd typesense-next-search-bar
+```
+
+The scaffold also creates `pages/_app.tsx`, `pages/_document.tsx`, an example API route in `pages/api/` and a `styles/` folder, none of which this project uses. Remove them, otherwise the scaffold's global stylesheet restyles the page (including a dark background in dark mode):
+
+```shell
+rm -rf pages/_app.tsx pages/_document.tsx pages/api styles
+```
+
+Now you need to install these two dependencies that will help you with implementing the search functionality. Use this command to install them:
+
+```shell
+npm i typesense-instantsearch-adapter@2.9.0 react-instantsearch@7.57.0
 ```
 
 Let's go over these dependencies one by one:
 
-- **typesense**
-  - Official JavaScript client for Typesense.
-  - It isn't required for the UI, but it is needed if you want to interact with the Typesense server from Next.js API routes.
 - **react-instantsearch**
   - A react library from Algolia that provides ready-to-use UI components for building search interfaces.
   - Offers components like SearchBox, Hits and others that make displaying search results easy.
@@ -162,6 +171,7 @@ Let's go over these dependencies one by one:
   - This is the key library that acts as a bridge between the `react-instantsearch` and our self-hosted Typesense server.
   - This implements the `InstantSearch.js` adapter that `react-instantsearch` expects.
   - Translates the `InstantSearch.js` queries to Typesense API calls.
+  - Installs the official Typesense JavaScript client, `typesense`, as its own dependency.
 
 ## Project Structure
 
@@ -174,14 +184,6 @@ Let's create the project structure step by step. After each step, we'll show you
     ├── node_modules/
     ├── pages/
     │   └── index.tsx
-    ├── public/
-    │   ├── file.svg
-    │   ├── globe.svg
-    │   ├── next.svg
-    │   ├── vercel.svg
-    │   └── window.svg
-    ├── .eslintrc.json
-    ├── .gitignore
     ├── next-env.d.ts
     ├── next.config.ts
     ├── package-lock.json
@@ -189,7 +191,58 @@ Let's create the project structure step by step. After each step, we'll show you
     └── tsconfig.json
     ```
 
-2. Create the `lib` directory and `instantSearchAdapter.ts` file:
+2. Replace the contents of `next.config.ts` with this:
+
+    ```typescript
+    import type { NextConfig } from "next";
+
+    const nextConfig: NextConfig = {
+      /* config options here */
+    };
+
+    export default nextConfig;
+    ```
+
+3. Replace the contents of `tsconfig.json` with this:
+
+    ```json
+    {
+      "compilerOptions": {
+        "target": "ES2017",
+        "lib": ["dom", "dom.iterable", "esnext"],
+        "allowJs": true,
+        "skipLibCheck": true,
+        "strict": true,
+        "noEmit": true,
+        "esModuleInterop": true,
+        "module": "esnext",
+        "moduleResolution": "bundler",
+        "resolveJsonModule": true,
+        "isolatedModules": true,
+        "jsx": "react-jsx",
+        "incremental": true,
+        "plugins": [
+          {
+            "name": "next"
+          }
+        ],
+        "paths": {
+          "@/*": ["./*"]
+        }
+      },
+      "include": [
+        "next-env.d.ts",
+        "**/*.ts",
+        "**/*.tsx",
+        ".next/types/**/*.ts",
+        ".next/dev/types/**/*.ts",
+        "**/*.mts"
+      ],
+      "exclude": ["node_modules"]
+    }
+    ```
+
+4. Create the `lib` directory and `instantSearchAdapter.ts` file:
 
     ```bash
     mkdir -p lib
@@ -204,14 +257,6 @@ Let's create the project structure step by step. After each step, we'll show you
     │   └── instantSearchAdapter.ts
     ├── pages/
     │   └── index.tsx
-    ├── public/
-    │   ├── file.svg
-    │   ├── globe.svg
-    │   ├── next.svg
-    │   ├── vercel.svg
-    │   └── window.svg
-    ├── .eslintrc.json
-    ├── .gitignore
     ├── next-env.d.ts
     ├── next.config.ts
     ├── package-lock.json
@@ -219,62 +264,63 @@ Let's create the project structure step by step. After each step, we'll show you
     └── tsconfig.json
     ```
 
-3. Copy this code into `lib/instantSearchAdapter.ts`:
+5. Copy this code into `lib/instantSearchAdapter.ts`:
 
     ```typescript
-    import TypesenseInstantsearchAdapter from 'typesense-instantsearch-adapter'
-    
+    import TypesenseInstantsearchAdapter from "typesense-instantsearch-adapter";
+
     export const typesenseInstantSearchAdapter = new TypesenseInstantsearchAdapter({
       server: {
-        apiKey: process.env.NEXT_PUBLIC_TYPESENSE_API_KEY || '1234',
+        apiKey: process.env.NEXT_PUBLIC_TYPESENSE_API_KEY || "xyz",
         nodes: [
           {
-            host: process.env.NEXT_PUBLIC_TYPESENSE_HOST || 'localhost',
-            port: parseInt(process.env.NEXT_PUBLIC_TYPESENSE_PORT || '8108'),
-            protocol: process.env.NEXT_PUBLIC_TYPESENSE_PROTOCOL || 'http',
+            host: process.env.NEXT_PUBLIC_TYPESENSE_HOST || "localhost",
+            port: parseInt(process.env.NEXT_PUBLIC_TYPESENSE_PORT || "8108"),
+            protocol: process.env.NEXT_PUBLIC_TYPESENSE_PROTOCOL || "http",
           },
         ],
       },
       additionalSearchParameters: {
-        query_by: 'title,authors',
+        query_by: "title,authors",
+        query_by_weights: "4,2",
+        num_typos: 1,
+        sort_by: "ratings_count:desc",
       },
-    })
+    });
     ```
 
     This config file creates a reusable adapter that connects your React application to your Typesense Backend. It can take in a bunch of additional search parameters like sort by, number of typos, etc.
 
-4. Create the components directory and files:
+6. Create the components directory and files:
 
     ```bash
     mkdir -p components
     touch components/SearchBar.tsx components/Searchbar.module.css
     touch components/BookList.tsx components/BookList.module.css
     touch components/BookCard.tsx components/BookCard.module.css
+    touch components/Heading.module.css
     ```
+
+    Copy [`Heading.tsx`](https://github.com/typesense/code-samples/blob/master/typesense-next-search-bar/components/Heading.tsx) and [`icons.tsx`](https://github.com/typesense/code-samples/blob/master/typesense-next-search-bar/components/icons.tsx) into `components/`. `Heading` imports the logos from `icons.tsx`.
 
     Your project structure should now look like this:
 
     ```
     typesense-next-search-bar/
     ├── components/
-    │   ├── BookCard.tsx
-    │   ├── BookList.tsx
-    │   ├── BookList.module.css
     │   ├── BookCard.module.css
+    │   ├── BookCard.tsx
+    │   ├── BookList.module.css
+    │   ├── BookList.tsx
+    │   ├── Heading.module.css
+    │   ├── Heading.tsx
+    │   ├── icons.tsx
     │   ├── SearchBar.tsx
     │   └── Searchbar.module.css
     ├── lib/
     │   └── instantSearchAdapter.ts
     ├── pages/
     │   └── index.tsx
-    ├── public/
-    │   ├── file.svg
-    │   ├── globe.svg
-    │   ├── next.svg
-    │   ├── vercel.svg
-    │   └── window.svg
-    ├── .eslintrc.json
-    ├── .gitignore
     ├── next-env.d.ts
     ├── next.config.ts
     ├── package-lock.json
@@ -282,22 +328,21 @@ Let's create the project structure step by step. After each step, we'll show you
     └── tsconfig.json
     ```
 
-5. Let's create the `SearchBar` component. Add this to `components/SearchBar.tsx`:
+7. Let's create the `SearchBar` component. Add this to `components/SearchBar.tsx`:
 
     :::tip Note
-    This walkthrough uses CSS Modules for styling. Since CSS is not the focus of this article, you can grab the complete stylesheets from the [source code](https://github.com/typesense/code-samples).
+    This walkthrough uses CSS Modules for styling. Since CSS is not the focus of this article, you can grab the complete stylesheets from the [source code](https://github.com/typesense/code-samples/tree/master/typesense-next-search-bar).
     :::
 
     ```typescript
-    import { SearchBox } from 'react-instantsearch'
-    import styles from './Searchbar.module.css'
-    
+    import { SearchBox } from "react-instantsearch";
+    import styles from "./Searchbar.module.css";
+
     export const SearchBar = () => {
       return (
         <div className={styles.searchContainer}>
-          <h1 className={styles.searchTitle}>Book Search</h1>
           <SearchBox
-            placeholder='Search for books by title or author...'
+            placeholder="Search for books by title or author..."
             classNames={{
               form: styles.searchForm,
               input: styles.searchInput,
@@ -307,83 +352,97 @@ Let's create the project structure step by step. After each step, we'll show you
             submitIconComponent={() => (
               <svg
                 className={styles.searchIcon}
-                fill='none'
-                stroke='currentColor'
-                viewBox='0 0 24 24'
-                xmlns='http://www.w3.org/2000/svg'
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+                xmlns="http://www.w3.org/2000/svg"
               >
                 <path
-                  strokeLinecap='round'
-                  strokeLinejoin='round'
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
                   strokeWidth={2}
-                  d='M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z'
+                  d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
                 />
               </svg>
             )}
             resetIconComponent={() => (
               <svg
                 className={styles.closeIcon}
-                fill='none'
-                stroke='currentColor'
-                viewBox='0 0 24 24'
-                xmlns='http://www.w3.org/2000/svg'
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+                xmlns="http://www.w3.org/2000/svg"
               >
-                <path strokeLinecap='round' strokeLinejoin='round' strokeWidth={2} d='M6 18L18 6M6 6l12 12' />
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M6 18L18 6M6 6l12 12"
+                />
               </svg>
             )}
             loadingIconComponent={() => <div className={styles.loadingSpinner} />}
           />
         </div>
-      )
-    }
+      );
+    };
     ```
 
     The `SearchBox` component from `react-instantsearch` handles the search query internally through the InstantSearch [context](https://react.dev/learn/passing-data-deeply-with-context). This component will be a child of the `InstantSearch` component and automatically passes the user's search query to the `InstantSearch` context. This approach automatically handles input management, debouncing, and state synchronization.
 
-6. Create the `BookList` component in `components/BookList.tsx`:
+8. Create the `BookList` component in `components/BookList.tsx`:
 
     ```typescript
-    import { useHits } from 'react-instantsearch'
-    import type { Book } from '../types/Book'
-    import { BookCard } from './BookCard'
-    import styles from './BookList.module.css'
-    
+    import { useHits } from "react-instantsearch";
+    import type { Book } from "../types/Book";
+    import { BookCard } from "./BookCard";
+    import styles from "./BookList.module.css";
+
     export const BookList = () => {
-      const { items } = useHits<Book>()
-    
+      const { items } = useHits<Book>();
+
       if (!items || items.length === 0) {
         return (
           <div className={styles.emptyState}>
-            {items ? 'No books found. Try a different search term.' : 'Start typing to search for books.'}
+            {items
+              ? "No books found. Try a different search term."
+              : "Start typing to search for books."}
           </div>
-        )
+        );
       }
-    
+
       return (
         <div className={styles.bookList}>
-          {items.map(item => (
+          {items.map((item) => (
             <BookCard key={item.objectID} book={item as unknown as Book} />
           ))}
         </div>
-      )
-    }
+      );
+    };
     ```
 
     This is a fairly simple component that will list all the search results obtained by the `useHits` hook. The `useHits` hook automatically connects to the nearest parent `InstantSearch` context and is subscribed to the state changes. It provides access to the current search results and additional metadata about the current search state.
 
-7. Create the `BookCard` component in `components/BookCard.tsx`:
+9. Create the `BookCard` component in `components/BookCard.tsx`:
 
     ```typescript
-    import type { Book } from '../types/Book'
-    import styles from './BookCard.module.css'
-    
+    import type { Book } from "../types/Book";
+    import styles from "./BookCard.module.css";
+
     interface BookCardProps {
-      book: Book
+      book: Book;
     }
-    
+
     export const BookCard = ({ book }: BookCardProps) => {
-      const { title, authors, publication_year, image_url, average_rating, ratings_count } = book
-    
+      const {
+        title,
+        authors,
+        publication_year,
+        image_url,
+        average_rating,
+        ratings_count,
+      } = book;
+
       return (
         <div className={styles.bookCard}>
           <div className={styles.bookImageContainer}>
@@ -392,8 +451,8 @@ Let's create the project structure step by step. After each step, we'll show you
                 src={image_url}
                 alt={title}
                 className={styles.bookImage}
-                onError={e => {
-                  ;(e.target as HTMLImageElement).src = '/book-placeholder.png'
+                onError={(e) => {
+                  (e.target as HTMLImageElement).style.display = "none";
                 }}
               />
             ) : (
@@ -402,21 +461,26 @@ Let's create the project structure step by step. After each step, we'll show you
           </div>
           <div className={styles.bookInfo}>
             <h3 className={styles.bookTitle}>{title}</h3>
-            <p className={styles.bookAuthor}>By: {authors?.join(', ')}</p>
-            {publication_year && <p className={styles.bookYear}>Published: {publication_year}</p>}
+            <p className={styles.bookAuthor}>By: {authors?.join(", ")}</p>
+            {publication_year && (
+              <p className={styles.bookYear}>Published: {publication_year}</p>
+            )}
             <div className={styles.ratingContainer}>
-              <div className={styles.starRating}>{'★'.repeat(Math.round(average_rating || 0))}</div>
+              <div className={styles.starRating}>
+                {"★".repeat(Math.round(average_rating || 0))}
+              </div>
               <span className={styles.ratingText}>
-                {average_rating?.toFixed(1)} ({ratings_count?.toLocaleString()} ratings)
+                {average_rating?.toFixed(1)} ({ratings_count?.toLocaleString()}{" "}
+                ratings)
               </span>
             </div>
           </div>
         </div>
-      )
-    }
+      );
+    };
     ```
 
-8. Create the types directory and Book type:
+10. Create the types directory and Book type:
 
     ```bash
     mkdir -p types
@@ -426,15 +490,15 @@ Let's create the project structure step by step. After each step, we'll show you
     Add this to `types/Book.ts`:
     
     ```typescript
-    export interface Book {
-      objectID: string
-      title: string
-      authors: string[]
-      publication_year: number
-      average_rating: number
-      image_url: string
-      ratings_count: number
-    }
+    export type Book = {
+      id: string;
+      title: string;
+      authors: string[];
+      publication_year: number;
+      average_rating: number;
+      image_url: string;
+      ratings_count: number;
+    };
     ```
 
     Your final project structure should now look like this:
@@ -442,26 +506,21 @@ Let's create the project structure step by step. After each step, we'll show you
     ```
     typesense-next-search-bar/
     ├── components/
-    │   ├── BookCard.tsx
     │   ├── BookCard.module.css
-    │   ├── BookList.tsx
+    │   ├── BookCard.tsx
     │   ├── BookList.module.css
+    │   ├── BookList.tsx
+    │   ├── Heading.module.css
+    │   ├── Heading.tsx
+    │   ├── icons.tsx
     │   ├── SearchBar.tsx
     │   └── Searchbar.module.css
     ├── lib/
     │   └── instantSearchAdapter.ts
     ├── pages/
     │   └── index.tsx
-    ├── public/
-    │   ├── file.svg
-    │   ├── globe.svg
-    │   ├── next.svg
-    │   ├── vercel.svg
-    │   └── window.svg
     ├── types/
     │   └── Book.ts
-    ├── .eslintrc.json
-    ├── .gitignore
     ├── next-env.d.ts
     ├── next.config.ts
     ├── package-lock.json
@@ -469,38 +528,45 @@ Let's create the project structure step by step. After each step, we'll show you
     └── tsconfig.json
     ```
 
-9. Finally, update your `pages/index.tsx` to use these components:
+11. Finally, update your `pages/index.tsx` to use these components:
 
     ```typescript
-    import { InstantSearch } from 'react-instantsearch'
-    import { typesenseInstantSearchAdapter } from '../lib/instantSearchAdapter'
-    import { SearchBar } from '../components/SearchBar'
-    import { BookList } from '../components/BookList'
-    import Head from 'next/head'
-    
+    import { InstantSearch } from "react-instantsearch";
+    import { Inter } from "next/font/google";
+    import { typesenseInstantSearchAdapter } from "../lib/instantSearchAdapter";
+    import { SearchBar } from "../components/SearchBar";
+    import { BookList } from "../components/BookList";
+    import Head from "next/head";
+    import Heading from "../components/Heading";
+
+    const inter = Inter({ subsets: ["latin"] });
+
     export default function Home() {
       return (
-        <div className='min-h-screen bg-gray-50 py-8 px-4'>
+        <div className={inter.className}>
           <Head>
-            <title>Book Search with TypeSense</title>
-            <meta name='description' content='Search through our collection of books' />
+            <title>Next.js Search Bar</title>
+            <link rel="icon" type="image/png" href="/favicon.png" />
+            <meta
+              name="description"
+              content="Search through our collection of books"
+            />
           </Head>
-    
-          <div className='max-w-7xl mx-auto'>
-            <InstantSearch
-              searchClient={typesenseInstantSearchAdapter.searchClient}
-              indexName={process.env.NEXT_PUBLIC_TYPESENSE_INDEX || 'books'}
-            >
-              <SearchBar />
-              <BookList />
-            </InstantSearch>
-          </div>
+
+          <InstantSearch
+            searchClient={typesenseInstantSearchAdapter.searchClient}
+            indexName={process.env.NEXT_PUBLIC_TYPESENSE_INDEX || "books"}
+          >
+            <Heading />
+            <SearchBar />
+            <BookList />
+          </InstantSearch>
         </div>
-      )
+      );
     }
     ```
 
-    This is the main page that brings together all the required components. Notice that our `SearchBar` and `BookList` component are direct descendants of the `InstantSearch` component so that they have access to the `InstantSearch` context and vice-versa. Also notice that we pass the `typesenseInstantsearchAdapter` that we created in the lib directory as the `searchClient` to the `InstantSearch` component.
+    This is the main page that brings together all the required components. It loads the Inter font with `next/font/google`, which downloads the font at build time and serves it from your own app, and applies it to the whole page through `inter.className`. Notice that our `SearchBar` and `BookList` component are direct descendants of the `InstantSearch` component so that they have access to the `InstantSearch` context and vice-versa. Also notice that we pass the `typesenseInstantSearchAdapter` that we created in the lib directory as the `searchClient` to the `InstantSearch` component.
 
     :::tip Speed up the first search
     Add this line to the `<Head>` in `pages/index.tsx`, with your production Typesense hostname:
@@ -512,13 +578,29 @@ Let's create the project structure step by step. After each step, we'll show you
     The browser then opens the connection to Typesense while the page loads. More details [here](/guide/search-ui-components.md#speed-up-the-first-search).
     :::
 
-10. Run the application:
+12. Create a `.env.local` file for local development:
 
-   ```bash
-   npm run dev
-   ```
+    ```bash
+    touch .env.local
+    ```
 
-   This will start the development server and open your default browser to [http://localhost:3000](http://localhost:3000). You should see the search interface with the book search results.
+    Add your Typesense configuration. The adapter reads these variables, and the API key has to match the `xyz` key we started Typesense with:
+
+    ```bash
+    NEXT_PUBLIC_TYPESENSE_API_KEY=xyz
+    NEXT_PUBLIC_TYPESENSE_HOST=localhost
+    NEXT_PUBLIC_TYPESENSE_PORT=8108
+    NEXT_PUBLIC_TYPESENSE_PROTOCOL=http
+    NEXT_PUBLIC_TYPESENSE_INDEX=books
+    ```
+
+13. Run the application:
+
+    ```bash
+    npm run dev
+    ```
+
+    This will start the development server. Open [http://localhost:3000](http://localhost:3000) in your browser and you should see the search interface with the book search results.
 
 You've successfully built a search interface with Next.js and Typesense!
 
@@ -526,7 +608,7 @@ You've successfully built a search interface with Next.js and Typesense!
 
 Here's how the final output should look like:
 
-![NextJS Search Bar Final Output](~@images/next-search-bar/final-output.png)
+![Next.js Search Bar Final Output](~@images/next-search-bar/final-output.png)
 
 ## Source Code
 
@@ -536,7 +618,7 @@ Here's the complete source code for this project on GitHub:
 
 ## Related Examples
 
-Here's another related example that shows you how to build a search bar in a Next.JS application:
+Here's another related example that shows you how to build a search bar in a Next.js application:
 
 [Guitar Chords Search with Next.js](https://github.com/typesense/showcase-guitar-chords-search-next-js/tree/master)
 

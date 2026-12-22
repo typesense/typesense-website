@@ -26,7 +26,7 @@ Why developers choose Typesense:
 
 This guide will use [Astro](https://astro.build/), a modern web framework for building fast, content-focused websites with any UI framework or none at all.
 
-Please ensure you have [Node.js](https://nodejs.org/en) and [Docker](https://docs.docker.com/get-docker/) installed on your machine before proceeding. You will need it to run a typesense server locally and load it with some data. This will be used as a backend for this project.
+Please ensure you have [Node.js](https://nodejs.org/en) (version 22.19.0 or later) and [Docker](https://docs.docker.com/get-docker/) installed on your machine before proceeding. You will need it to run a typesense server locally and load it with some data. This will be used as a backend for this project.
 
 This guide will use a Linux environment, but you can adapt the commands to your operating system.
 
@@ -47,12 +47,12 @@ Once Docker is installed, you can run a Typesense container in the background us
 
   ```bash
   export TYPESENSE_API_KEY=xyz
-    docker run -p 8108:8108 \
-      -v"$(pwd)"/typesense-data:/data typesense/typesense:{{ $site.themeConfig.typesenseLatestVersion }} \
-      --data-dir /data \
-      --api-key=$TYPESENSE_API_KEY \
-      --enable-cors \
-      -d
+  docker run -d -p 8108:8108 \
+    -v "$(pwd)"/typesense-data:/data \
+    typesense/typesense:{{ $site.themeConfig.typesenseLatestVersion }} \
+    --data-dir /data \
+    --api-key=$TYPESENSE_API_KEY \
+    --enable-cors
   ```
 
     </template>
@@ -68,7 +68,7 @@ Once Docker is installed, you can run a Typesense container in the background us
 
   ```shell
   CONTAINER ID   IMAGE                      COMMAND                  CREATED       STATUS       PORTS                                         NAMES
-  82dd6bdfaf66   typesense/typesense:latest   "/opt/typesense-serv…"   1 min ago   Up 1 minutes   0.0.0.0:8108->8108/tcp, [::]:8108->8108/tcp   nostalgic_babbage
+  82dd6bdfaf66   typesense/typesense:{{ $site.themeConfig.typesenseLatestVersion }}     "/opt/typesense-serv…"   1 min ago   Up 1 minutes   0.0.0.0:8108->8108/tcp, [::]:8108->8108/tcp   nostalgic_babbage
   ```
 
 - That's it! You are now ready to create collections and load data into your Typesense server.
@@ -120,7 +120,7 @@ Now that the collection is set up, we can load the sample dataset.
    gunzip books.jsonl.gz
    ```
 
-3. Load the dataset in to Typesense:
+3. Load the dataset into Typesense:
 
    ```shell
    curl "http://localhost:8108/collections/books/documents/import" \
@@ -138,22 +138,28 @@ Now you're ready to actually build the application.
 Create a new Astro project using this command:
 
 ```shell
-npm create astro@latest typesense-astro-search
+npm create astro@4.13.2 -- typesense-astro-search --template minimal --ref astro@5.18.2 --yes
 ```
 
-Make sure to choose the minimal (empty) template from the options. We will be creating our own folder structure and files. For the rest of the options, you can use the default values.
+This uses the minimal (empty) template from the Astro 5.18.2 release. We will be creating our own folder structure and files. The `--yes` flag accepts the default values for the rest of the options.
 
-Once your project scaffolding is ready, you need to install these three dependencies that will help you with implementing the search functionality. Use this command to install them:
+Once your project scaffolding is ready, navigate to the project directory:
 
 ```shell
-npm i typesense typesense-instantsearch-adapter instantsearch.js
+cd typesense-astro-search
 ```
+
+Now you need to install these two dependencies that will help you with implementing the search functionality. Use this command to install them:
+
+```shell
+npm i typesense-instantsearch-adapter@2.9.0 instantsearch.js@4.125.0
+npm i astro@5.18.2
+```
+
+The second command pins Astro to the versions this guide was tested with.
 
 Let's go over these dependencies one by one:
 
-- **typesense**
-  - Official JavaScript client for Typesense.
-  - It isn't required for the UI, but it is needed if you want to interact with the Typesense server from Astro API routes.
 - [**instantsearch.js**](https://www.npmjs.com/package/instantsearch.js)
   - A vanilla JavaScript library from Algolia that provides ready-to-use UI widgets for building search interfaces.
   - Offers widgets like `searchBox`, `hits`, `stats` and others that make displaying search results easy.
@@ -163,6 +169,7 @@ Let's go over these dependencies one by one:
   - This is the key library that acts as a bridge between `instantsearch.js` and our self-hosted Typesense server.
   - This implements the adapter that `instantsearch.js` expects.
   - Translates the `instantsearch.js` queries to Typesense API calls.
+  - Installs the official Typesense JavaScript client, `typesense`, as its own dependency.
 
 ## Project Structure
 
@@ -173,20 +180,52 @@ Let's create the project structure step by step. After each step, we'll show you
    ```plaintext
    typesense-astro-search/
    ├── node_modules/
-   ├── public/
-   │   └── favicon.svg
    ├── src/
-   │   ├── pages/
-   │   │   └── index.astro
-   │   └── env.d.ts
-   ├── .gitignore
+   │   └── pages/
+   │       └── index.astro
    ├── astro.config.mjs
    ├── package-lock.json
    ├── package.json
    └── tsconfig.json
    ```
 
-2. Create the `utils` directory and `typesense.ts` file:
+2. Replace the contents of `tsconfig.json` with this:
+
+   ```json
+   {
+     "extends": "astro/tsconfigs/strict",
+     "include": [".astro/types.d.ts", "**/*"],
+     "exclude": ["dist"],
+     "compilerOptions": {
+       "module": "ESNext",
+       "moduleResolution": "bundler"
+     }
+   }
+   ```
+
+3. Create `src/env.d.ts`, which types the environment variables the app reads:
+
+   ```bash
+   touch src/env.d.ts
+   ```
+
+   Add this to `src/env.d.ts`:
+
+   ```typescript
+   interface ImportMetaEnv {
+     readonly PUBLIC_TYPESENSE_API_KEY: string;
+     readonly PUBLIC_TYPESENSE_HOST: string;
+     readonly PUBLIC_TYPESENSE_PORT: number;
+     readonly PUBLIC_TYPESENSE_PROTOCOL: string;
+     readonly PUBLIC_TYPESENSE_COLLECTION: string;
+   }
+
+   interface ImportMeta {
+     readonly env: ImportMetaEnv;
+   }
+   ```
+
+4. Create the `utils` directory and `typesense.ts` file:
 
    ```bash
    mkdir -p src/utils
@@ -197,8 +236,6 @@ Let's create the project structure step by step. After each step, we'll show you
 
    ```plaintext
    typesense-astro-search/
-   ├── public/
-   │   └── favicon.svg
    ├── src/
    │   ├── pages/
    │   │   └── index.astro
@@ -211,26 +248,26 @@ Let's create the project structure step by step. After each step, we'll show you
    └── tsconfig.json
    ```
 
-3. Copy this code into `src/utils/typesense.ts`:
+5. Copy this code into `src/utils/typesense.ts`:
 
    ```typescript
-   import TypesenseInstantSearchAdapter from 'typesense-instantsearch-adapter'
+   import TypesenseInstantSearchAdapter from "typesense-instantsearch-adapter";
 
    export const typesenseInstantsearchAdapter = new TypesenseInstantSearchAdapter({
      server: {
-       apiKey: import.meta.env.PUBLIC_TYPESENSE_API_KEY || 'xyz',
+       apiKey: import.meta.env.PUBLIC_TYPESENSE_API_KEY || "xyz",
        nodes: [
          {
-           host: import.meta.env.PUBLIC_TYPESENSE_HOST || 'localhost',
+           host: import.meta.env.PUBLIC_TYPESENSE_HOST || "localhost",
            port: Number(import.meta.env.PUBLIC_TYPESENSE_PORT) || 8108,
-           protocol: import.meta.env.PUBLIC_TYPESENSE_PROTOCOL || 'http',
+           protocol: import.meta.env.PUBLIC_TYPESENSE_PROTOCOL || "http",
          },
        ],
      },
      additionalSearchParameters: {
-       query_by: 'title,authors',
+       query_by: "title,authors",
      },
-   })
+   });
    ```
 
    This config file creates a reusable adapter that connects your Astro application to your Typesense backend. It also accepts additional search parameters like sort by, number of typos, etc.
@@ -239,7 +276,7 @@ Let's create the project structure step by step. After each step, we'll show you
     Astro uses `import.meta.env` for environment variables, and public variables must be prefixed with `PUBLIC_`.
     :::
 
-4. Create the components directory and files:
+6. Create the components directory and files:
 
    ```bash
    mkdir -p src/components
@@ -252,8 +289,6 @@ Let's create the project structure step by step. After each step, we'll show you
 
    ```plaintext
    typesense-astro-search/
-   ├── public/
-   │   └── favicon.svg
    ├── src/
    │   ├── components/
    │   │   ├── BookCard.astro
@@ -270,10 +305,10 @@ Let's create the project structure step by step. After each step, we'll show you
    └── tsconfig.json
    ```
 
-5. Let's create the `BookSearch` component. Copy this code into `src/components/BookSearch.astro`:
+7. Let's create the `BookSearch` component. Copy this code into `src/components/BookSearch.astro`:
 
    :::tip Note
-   This walkthrough will not include CSS for the Astro components since it's not the intent of this guide. You can grab the complete source code from the [source code](https://github.com/typesense/code-samples).
+   This walkthrough will not include CSS for the Astro components since it's not the intent of this guide. You can grab the complete stylesheets from the [source code](https://github.com/typesense/code-samples/tree/master/typesense-astro-search). The same goes for the `Heading` component, which only renders the page title and logos.
    :::
 
    ```typescript
@@ -381,7 +416,7 @@ Let's create the project structure step by step. After each step, we'll show you
 
    Unlike React-based frameworks that ship JavaScript for the entire component tree, Astro components render to static HTML by default and only include client-side JavaScript when explicitly needed via `<script>` tags. The `instantsearch.js` library provides vanilla JavaScript widgets that mount to DOM elements by their container selectors (e.g., `#searchbox`, `#hits`). This approach is perfect for Astro's [islands architecture](https://docs.astro.build/en/concepts/islands/) where you only ship JavaScript where needed. If you need to build more complex interactive frontends, Astro also supports UI frameworks like React, Vue, Svelte, and Solid.js through its [integrations](https://docs.astro.build/en/guides/integrations-guide/). 
 
-6. Create the `BookCard` component in `src/components/BookCard.astro`:
+8. Create the `BookCard` component in `src/components/BookCard.astro`:
 
    ```typescript
    ---
@@ -421,105 +456,92 @@ Let's create the project structure step by step. After each step, we'll show you
 
    This component is used for server-side rendering of book cards. Note that for the search results, we use the `hits` widget template directly in `BookSearch.astro` since those are rendered client-side by InstantSearch. Also, any code inside the fenced code block `---` ([frontmatter](https://docs.astro.build/en/basics/astro-components/#the-component-script)) is executed only on the server side.
 
-7. Create the types directory and Book type:
+9. Create the types directory and Book type:
 
-   ```bash
-   mkdir -p src/types
-   touch src/types/Book.ts
-   ```
+    ```bash
+    mkdir -p src/types
+    touch src/types/Book.ts
+    ```
 
-   Add this to `src/types/Book.ts`:
+    Add this to `src/types/Book.ts`:
 
-   ```typescript
-   export interface Book {
-     objectID: string
-     title: string
-     authors: string[]
-     publication_year: number
-     average_rating: number
-     image_url: string
-     ratings_count: number
-   }
-   ```
+    ```typescript
+    export interface Book {
+      objectID: string;
+      title: string;
+      authors: string[];
+      publication_year: number;
+      average_rating: number;
+      image_url: string;
+      ratings_count: number;
+    }
+    ```
 
-   Your final project structure should now look like this:
+    Your final project structure should now look like this:
 
-   ```plaintext
-   typesense-astro-search/
-   ├── public/
-   │   └── favicon.svg
-   ├── src/
-   │   ├── components/
-   │   │   ├── BookCard.astro
-   │   │   ├── BookSearch.astro
-   │   ├── pages/
-   │   │   └── index.astro
-   │   ├── types/
-   │   │   └── Book.ts
-   │   ├── utils/
-   │   │   └── typesense.ts
-   │   └── env.d.ts
-   ├── astro.config.mjs
-   ├── package-lock.json
-   ├── package.json
-   └── tsconfig.json
-   ```
+    ```plaintext
+    typesense-astro-search/
+    ├── src/
+    │   ├── components/
+    │   │   ├── BookCard.astro
+    │   │   ├── BookSearch.astro
+    │   │   └── Heading.astro
+    │   ├── pages/
+    │   │   └── index.astro
+    │   ├── types/
+    │   │   └── Book.ts
+    │   ├── utils/
+    │   │   └── typesense.ts
+    │   └── env.d.ts
+    ├── astro.config.mjs
+    ├── package-lock.json
+    ├── package.json
+    └── tsconfig.json
+    ```
 
-8. Finally, update your `src/pages/index.astro` to use these components:
+10. Finally, update your `src/pages/index.astro` to use these components:
 
-   ```typescript
-   ---
-   import BookSearch from "../components/BookSearch.astro";
-   ---
+    ```typescript
+    ---
+    import BookSearch from "../components/BookSearch.astro";
+    import Heading from "../components/Heading.astro";
+    ---
 
-   <html lang="en">
-     <head>
-       <meta charset="utf-8" />
-       <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-       <meta name="viewport" content="width=device-width" />
-       <meta name="generator" content={Astro.generator} />
-       <title>Book Search | Typesense + Astro</title>
-       <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/instantsearch.css@8/themes/satellite-min.css" />
-     </head>
-     <body>
-       <BookSearch />
-     </body>
-   </html>
+    <html lang="en">
+    	<head>
+    		<meta charset="utf-8" />
+    		<link rel="icon" type="image/png" href="/favicon.png" />
+    		<meta name="viewport" content="width=device-width" />
+    		<meta name="generator" content={Astro.generator} />
+    		<title>Book Search | Typesense + Astro</title>
+    		<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/instantsearch.css@8/themes/satellite-min.css" />
+    	</head>
+    	<body>
+    		<Heading/>
+    		<BookSearch />
+    	</body>
+    </html>
+    ```
 
-   <style is:global>
-     * {
-       box-sizing: border-box;
-     }
+    This is the main page that brings together all the required components. The `Heading` and `BookSearch` components are imported and rendered directly in the page.
 
-     body {
-       font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-       margin: 0;
-       padding: 0;
-       background: #f5f7fa;
-       min-height: 100vh;
-     }
-   </style>
-   ```
+    :::tip Speed up the first search
+    Add this line to the `<head>` in `src/pages/index.astro`, with your production Typesense hostname:
 
-   This is the main page that brings together all the required components. The `BookSearch` component is imported and rendered directly in the page.
+    ```html
+    <link rel="preconnect" href="https://xxx.a1.typesense.net" crossorigin>
+    ```
 
-   :::tip Speed up the first search
-   Add this line to the `<head>` in `src/pages/index.astro`, with your production Typesense hostname:
+    The browser then opens the connection to Typesense while the page loads. More details [here](/guide/search-ui-components.md#speed-up-the-first-search).
+    :::
 
-   ```html
-   <link rel="preconnect" href="https://xxx.a1.typesense.net" crossorigin>
-   ```
+11. Run the application:
 
-   The browser then opens the connection to Typesense while the page loads. More details [here](/guide/search-ui-components.md#speed-up-the-first-search).
-   :::
+    ```bash
+    npm run dev
+    ```
 
-9. Run the application:
-
-   ```bash
-   npm run dev
-   ```
-
-   This will start the development server and open your default browser to [http://localhost:4321](http://localhost:4321). You should see the search interface with the book search results.
+    This will start the development server. Open [http://localhost:4321](http://localhost:4321) in your browser and you should see the search interface with the book search results.
 
 You've successfully built a search interface with Astro and Typesense!
 

@@ -25,7 +25,7 @@ Why developers choose Typesense:
 
 This guide will use [SvelteKit](https://svelte.dev/docs/kit), a framework for rapidly developing robust, performant web applications using Svelte.
 
-Please ensure you have [Node.js](https://nodejs.org/en) and [Docker](https://docs.docker.com/get-docker/) installed on your machine before proceeding. You will need it to run a typesense server locally and load it with some data. This will be used as a backend for this project.
+Please ensure you have [Node.js](https://nodejs.org/en) (version 22.22.2 or later on Node.js 22, 24.15.0 or later on Node.js 24, or Node.js 26 and later) and [Docker](https://docs.docker.com/get-docker/) installed on your machine before proceeding. You will need it to run a typesense server locally and load it with some data. This will be used as a backend for this project.
 
 This guide will use a Linux environment, but you can adapt the commands to your operating system.
 
@@ -46,12 +46,12 @@ Once Docker is installed, you can run a Typesense container in the background us
 
   ```bash
   export TYPESENSE_API_KEY=xyz
-  docker run -p 8108:8108 \
-    -v"$(pwd)"/typesense-data:/data typesense/typesense:{{ $site.themeConfig.typesenseLatestVersion }} \
+  docker run -d -p 8108:8108 \
+    -v "$(pwd)"/typesense-data:/data \
+    typesense/typesense:{{ $site.themeConfig.typesenseLatestVersion }} \
     --data-dir /data \
     --api-key=$TYPESENSE_API_KEY \
-    --enable-cors \
-    -d
+    --enable-cors
   ```
 
     </template>
@@ -67,7 +67,7 @@ Once Docker is installed, you can run a Typesense container in the background us
 
   ```shell
   CONTAINER ID   IMAGE                      COMMAND                  CREATED       STATUS       PORTS                                         NAMES
-  82dd6bdfaf66   typesense/typesense:latest   "/opt/typesense-serv…"   1 min ago   Up 1 minutes   0.0.0.0:8108->8108/tcp, [::]:8108->8108/tcp   nostalgic_babbage
+  82dd6bdfaf66   typesense/typesense:{{ $site.themeConfig.typesenseLatestVersion }}     "/opt/typesense-serv…"   1 min ago   Up 1 minutes   0.0.0.0:8108->8108/tcp, [::]:8108->8108/tcp   nostalgic_babbage
   ```
 
 - That's it! You are now ready to create collections and load data into your Typesense server.
@@ -119,7 +119,7 @@ Now that the collection is set up, we can load the sample dataset.
    gunzip books.jsonl.gz
    ```
 
-3. Load the dataset in to Typesense:
+3. Load the dataset into Typesense:
 
    ```shell
    curl "http://localhost:8108/collections/books/documents/import" \
@@ -137,24 +137,24 @@ Now you're ready to actually build the application.
 Create a new SvelteKit project using this command:
 
 ```shell
-npx sv create typesense-sveltekit-search-app
+npx sv@0.17.1 create --template minimal --types ts --no-add-ons --install npm typesense-sveltekit-search-app
 ```
 
-Select the minimal template with TypeScript support when prompted.
+This creates a project from the minimal SvelteKit template with TypeScript support.
 
-Once your project scaffolding is ready, navigate to the project directory and install these three dependencies that will help you with implementing the search functionality:
+Once your project scaffolding is ready, navigate to the project directory and install these two dependencies that will help you with implementing the search functionality:
 
 ```shell
 cd typesense-sveltekit-search-app
 npm install
-npm i typesense typesense-instantsearch-adapter instantsearch.js
+npm i typesense-instantsearch-adapter@3.0.4 instantsearch.js@4.125.0
+npm i -D @sveltejs/kit@2.70.4 svelte@5.61.1 @sveltejs/vite-plugin-svelte@7.3.3 vite@8.4.4
 ```
+
+The second command pins SvelteKit, Svelte and Vite to the versions this guide was tested with.
 
 Let's go over these dependencies one by one:
 
-- **typesense**
-  - Official JavaScript client for Typesense.
-  - It isn't required for the UI, but it is needed if you want to interact with the Typesense server programmatically.
 - [**instantsearch.js**](https://www.npmjs.com/package/instantsearch.js)
   - A vanilla JavaScript library from Algolia that provides ready-to-use UI widgets for building search interfaces.
   - Offers widgets like `searchBox`, `hits`, `stats` and others that make displaying search results easy.
@@ -164,6 +164,7 @@ Let's go over these dependencies one by one:
   - This is the key library that acts as a bridge between `instantsearch.js` and our self-hosted Typesense server.
   - This implements the `InstantSearch.js` adapter that `instantsearch.js` expects.
   - Translates the `InstantSearch.js` queries to Typesense API calls.
+  - Installs the official Typesense JavaScript client, `typesense`, as its own dependency.
 
 ## Project Structure
 
@@ -173,21 +174,20 @@ Let's create the project structure step by step. After each step, we'll show you
 
    ```plaintext
    typesense-sveltekit-search-app/
+   ├── node_modules/
    ├── src/
-   │   ├── lib/
    │   ├── routes/
    │   │   ├── +layout.svelte
    │   │   └── +page.svelte
    │   ├── app.d.ts
    │   └── app.html
-   ├── static/
+   ├── package-lock.json
    ├── package.json
-   ├── svelte.config.js
    ├── tsconfig.json
    └── vite.config.ts
    ```
 
-2. Create an environment file in the project root:
+2. Create a `.env` file in the project root:
 
    ```shell
    PUBLIC_TYPESENSE_API_KEY=xyz
@@ -202,27 +202,27 @@ Let's create the project structure step by step. After each step, we'll show you
 
    ```typescript
    import {
-     PUBLIC_TYPESENSE_API_KEY,
-     PUBLIC_TYPESENSE_HOST,
-     PUBLIC_TYPESENSE_PORT,
-     PUBLIC_TYPESENSE_PROTOCOL,
+   	PUBLIC_TYPESENSE_API_KEY,
+   	PUBLIC_TYPESENSE_HOST,
+   	PUBLIC_TYPESENSE_PORT,
+   	PUBLIC_TYPESENSE_PROTOCOL
    } from '$env/static/public';
    import TypesenseInstantsearchAdapter from 'typesense-instantsearch-adapter';
 
    export const typesenseInstantSearchAdapter = new TypesenseInstantsearchAdapter({
-     server: {
-       apiKey: PUBLIC_TYPESENSE_API_KEY || 'xyz',
-       nodes: [
-         {
-           host: PUBLIC_TYPESENSE_HOST || 'localhost',
-           port: parseInt(PUBLIC_TYPESENSE_PORT || '8108'),
-           protocol: PUBLIC_TYPESENSE_PROTOCOL || 'http',
-         },
-       ],
-     },
-     additionalSearchParameters: {
-       query_by: 'title,authors',
-     },
+   	server: {
+   		apiKey: PUBLIC_TYPESENSE_API_KEY || 'xyz',
+   		nodes: [
+   			{
+   				host: PUBLIC_TYPESENSE_HOST || 'localhost',
+   				port: parseInt(PUBLIC_TYPESENSE_PORT || '8108'),
+   				protocol: PUBLIC_TYPESENSE_PROTOCOL || 'http'
+   			}
+   		]
+   	},
+   	additionalSearchParameters: {
+   		query_by: 'title,authors'
+   	}
    });
    ```
 
@@ -250,67 +250,78 @@ Let's create the project structure step by step. After each step, we'll show you
    import type { Book } from './types';
 
    export class SearchService {
-     hits = $state<Book[]>([]);
-     query = $state('');
-     loading = $state(false);
-     hasSearched = $state(false);
-     nbHits = $state(0);
+   	hits = $state<Book[]>([]);
+   	query = $state('');
+   	loading = $state(false);
+   	hasSearched = $state(false);
+   	nbHits = $state(0);
 
-     private searchInstance: any;
-     private refineFn: (value: string) => void = () => {};
+   	private searchInstance: any;
+   	private searchBoxWidget: any;
+   	private hitsWidget: any;
+   	private statsWidget: any;
+   	private refineFn: (val: string) => void = () => {};
 
-     constructor() {
-       if (typeof window !== 'undefined') {
-         this.searchInstance = instantsearch({
-           indexName: 'books',
-           searchClient: typesenseInstantSearchAdapter.searchClient,
-           future: {
-             preserveSharedStateOnUnmount: true,
-           },
-         });
-       }
-     }
+   	constructor() {
+   		if (typeof window !== 'undefined') {
+   			this.searchInstance = instantsearch({
+   				indexName: 'books',
+   				searchClient: typesenseInstantSearchAdapter.searchClient,
+   				future: {
+   					preserveSharedStateOnUnmount: true
+   				}
+   			});
+   		}
+   	}
 
-     start() {
-       if (typeof window === 'undefined' || !this.searchInstance) return;
+   	start() {
+   		if (typeof window === 'undefined' || !this.searchInstance) return;
 
-       const searchBoxWidget = connectSearchBox(({ query, refine }) => {
-         this.query = query;
-         this.refineFn = refine;
-       })({});
+   		const searchBoxConnector = connectSearchBox((renderOptions) => {
+   			this.query = renderOptions.query;
+   			this.refineFn = renderOptions.refine;
+   		});
 
-       const hitsWidget = connectHits(({ hits }) => {
-         this.hits = hits as unknown as Book[];
-         this.hasSearched = true;
-       })({});
+   		const hitsConnector = connectHits((renderOptions) => {
+   			this.hits = renderOptions.hits as unknown as Book[];
+   			this.hasSearched = true;
+   		});
 
-       const statsWidget = connectStats(({ nbHits }) => {
-         this.nbHits = nbHits;
-       })({});
+   		const statsConnector = connectStats((renderOptions) => {
+   			this.nbHits = renderOptions.nbHits;
+   		});
 
-       this.searchInstance.addWidgets([
-         configure({ hitsPerPage: 12 }),
-         searchBoxWidget,
-         statsWidget,
-         hitsWidget,
-       ]);
+   		this.searchBoxWidget = searchBoxConnector({});
+   		this.hitsWidget = hitsConnector({});
+   		this.statsWidget = statsConnector({});
 
-       this.searchInstance.on('render', () => {
-         const status = this.searchInstance.status;
-         const helperLoading = this.searchInstance.helper?.state?.loading;
-         this.loading = status === 'loading' || status === 'stalled' || !!helperLoading;
-       });
+   		this.searchInstance.addWidgets([
+   			configure({ hitsPerPage: 12 }),
+   			this.searchBoxWidget,
+   			this.statsWidget,
+   			this.hitsWidget
+   		]);
 
-       this.searchInstance.start();
-     }
+   		this.searchInstance.on('render', () => {
+   			const status = this.searchInstance.status;
+   			const helperLoading = this.searchInstance.helper?.state?.loading;
+   			this.loading = status === 'loading' || status === 'stalled' || !!helperLoading;
+   		});
 
-     refine(value: string) {
-       this.refineFn(value);
-     }
+   		this.searchInstance.start();
+   	}
 
-     destroy() {
-       this.searchInstance?.dispose();
-     }
+   	refine(value: string) {
+   		if (typeof window !== 'undefined' && this.refineFn) {
+   			this.refineFn(value);
+   		}
+   	}
+
+   	destroy() {
+   		if (typeof window !== 'undefined' && this.searchInstance) {
+   			this.searchInstance.dispose();
+   		}
+   	}
    }
    ```
 
@@ -323,6 +334,9 @@ Let's create the project structure step by step. After each step, we'll show you
    touch src/lib/components/SearchBar.svelte
    touch src/lib/components/BookList.svelte
    touch src/lib/components/BookCard.svelte
+   touch src/lib/components/Heading.svelte
+   touch src/lib/components/GithubIcon.svelte
+   touch src/lib/components/SvelteLogo.svelte
    touch src/lib/types.ts
    ```
 
@@ -335,15 +349,21 @@ Let's create the project structure step by step. After each step, we'll show you
    │   │   ├── components/
    │   │   │   ├── BookCard.svelte
    │   │   │   ├── BookList.svelte
-   │   │   │   └── SearchBar.svelte
+   │   │   │   ├── GithubIcon.svelte
+   │   │   │   ├── Heading.svelte
+   │   │   │   ├── SearchBar.svelte
+   │   │   │   └── SvelteLogo.svelte
    │   │   ├── instantSearchAdapter.ts
    │   │   ├── searchService.svelte.ts
    │   │   └── types.ts
-   │   └── routes/
-   │       ├── +page.svelte
-   │       └── +page.ts
+   │   ├── routes/
+   │   │   ├── +layout.svelte
+   │   │   └── +page.svelte
+   │   ├── app.d.ts
+   │   └── app.html
+   ├── .env
+   ├── package-lock.json
    ├── package.json
-   ├── svelte.config.js
    ├── tsconfig.json
    └── vite.config.ts
    ```
@@ -356,38 +376,43 @@ Let's create the project structure step by step. After each step, we'll show you
 
    ```html
    <script lang="ts">
-     import type { SearchService } from '../searchService.svelte';
+   	import type { SearchService } from '../searchService.svelte';
 
-     interface Props {
-       searchService: Pick<SearchService, 'query' | 'refine'>;
-     }
+   	interface Props {
+   		searchService: Pick<SearchService, 'query' | 'refine'>;
+   	}
 
-     let { searchService }: Props = $props();
-     let inputValue = $state('');
+   	let { searchService }: Props = $props();
 
-     $effect(() => {
-       inputValue = searchService.query;
-     });
+   	let inputValue = $state('');
 
-     function handleInput(event: Event) {
-       inputValue = (event.target as HTMLInputElement).value;
-       searchService.refine(inputValue);
-     }
+   	$effect(() => {
+   		inputValue = searchService.query;
+   	});
 
-     function handleSubmit(event: Event) {
-       event.preventDefault();
-       searchService.refine(inputValue);
-     }
+   	function handleInput(e: Event) {
+   		const val = (e.target as HTMLInputElement).value;
+   		inputValue = val;
+   		searchService.refine(val);
+   	}
+
+   	function handleSubmit(e: Event) {
+   		e.preventDefault();
+   		searchService.refine(inputValue);
+   	}
    </script>
 
-   <form onsubmit={handleSubmit}>
-     <input
-       type="search"
-       placeholder="Search by title or author..."
-       value={inputValue}
-       oninput={handleInput}
-     />
-   </form>
+   <div class="searchContainer">
+   	<form class="searchForm" onsubmit={handleSubmit}>
+   		<input
+   			type="search"
+   			placeholder="Search by title or author..."
+   			class="searchInput"
+   			value={inputValue}
+   			oninput={handleInput}
+   		/>
+   	</form>
+   </div>
    ```
 
    The `$effect` block keeps the local input synchronized with InstantSearch, while `oninput` refines the results as the user types.
@@ -396,44 +421,44 @@ Let's create the project structure step by step. After each step, we'll show you
 
    ```html
    <script lang="ts">
-     import type { SearchService } from '../searchService.svelte';
-     import BookCard from './BookCard.svelte';
+   	import type { SearchService } from '../searchService.svelte';
+   	import BookCard from './BookCard.svelte';
 
-     interface Props {
-       searchService: Pick<SearchService, 'hits' | 'loading' | 'hasSearched' | 'nbHits'>;
-     }
+   	interface Props {
+   		searchService: Pick<SearchService, 'hits' | 'loading' | 'hasSearched' | 'nbHits'>;
+   	}
 
-     let { searchService }: Props = $props();
+   	let { searchService }: Props = $props();
 
-     function resultsText(nbHits: number) {
-       if (nbHits > 1) return `${nbHits.toLocaleString()} results found`;
-       if (nbHits === 1) return '1 result found';
-       return 'No results found';
-     }
+   	function resultsText(nbHits: number) {
+   		if (nbHits > 1) return `${nbHits.toLocaleString()} results found`;
+   		if (nbHits === 1) return '1 result found';
+   		return 'No results found';
+   	}
    </script>
 
    {#if searchService.hasSearched}
-     <div>{resultsText(searchService.nbHits)}</div>
+   	<div class="resultsCount">{resultsText(searchService.nbHits)}</div>
    {/if}
 
    {#if searchService.loading}
-     <div>
-       <div class="spinner"></div>
-       <p>Searching...</p>
-     </div>
+   	<div class="loadingContainer">
+   		<div class="spinner"></div>
+   		<p>Searching...</p>
+   	</div>
    {:else if !searchService.hasSearched}
-     <div>Loading search client...</div>
+   	<div class="emptyState">Loading search client...</div>
    {:else if searchService.hits.length === 0}
-     <div>
-       <h3>No books found</h3>
-       <p>Try adjusting your search or try different keywords.</p>
-     </div>
+   	<div class="emptyState">
+   		<h3>No books found</h3>
+   		<p>Try adjusting your search or try different keywords.</p>
+   	</div>
    {:else}
-     <div class="bookList">
-       {#each searchService.hits as book (book.objectID || book.id)}
-         <BookCard {book} />
-       {/each}
-     </div>
+   	<div class="bookList">
+   		{#each searchService.hits as book (book.objectID || book.id)}
+   			<BookCard {book} />
+   		{/each}
+   	</div>
    {/if}
    ```
 
@@ -443,31 +468,37 @@ Let's create the project structure step by step. After each step, we'll show you
 
    ```html
    <script lang="ts">
-     import type { Book } from '../types';
+   	import type { Book } from '../types';
 
-     let { book }: { book: Book } = $props();
+   	interface Props {
+   		book: Book;
+   	}
+
+   	let { book }: Props = $props();
    </script>
 
-   <article class="bookCard">
-     {#if book.image_url}
-       <img src={book.image_url} alt={`Cover of ${book.title}`} />
-     {/if}
-
-     <div>
-       <h3>{book.title}</h3>
-       <p>{book.authors?.join(', ') || 'Unknown Author'}</p>
-       <div>
-         <span>{'★'.repeat(Math.round(book.average_rating || 0))}</span>
-         <span>
-           {book.average_rating?.toFixed(1) || '0'}
-           ({book.ratings_count?.toLocaleString() || 0} ratings)
-         </span>
-       </div>
-       {#if book.publication_year}
-         <p>Published: {book.publication_year}</p>
-       {/if}
-     </div>
-   </article>
+   <div class="bookCard">
+   	{#if book.image_url}
+   		<div class="bookImageContainer">
+   			<img src={book.image_url} alt={`Cover of ${book.title}`} class="bookImage" />
+   		</div>
+   	{/if}
+   	<div class="bookInfo">
+   		<h3 class="bookTitle">{book.title}</h3>
+   		<p class="bookAuthor">{book.authors?.join(', ') || 'Unknown Author'}</p>
+   		<div class="ratingContainer">
+   			<span class="starRating">
+   				{'★'.repeat(Math.round(book.average_rating || 0))}
+   			</span>
+   			<span class="ratingText">
+   				{book.average_rating?.toFixed(1) || '0'} ({book.ratings_count?.toLocaleString() || 0} ratings)
+   			</span>
+   		</div>
+   		{#if book.publication_year}
+   			<p class="bookYear">Published: {book.publication_year}</p>
+   		{/if}
+   	</div>
+   </div>
    ```
 
    This component displays each book's cover, title, author, rating count and publication year.
@@ -476,40 +507,71 @@ Let's create the project structure step by step. After each step, we'll show you
 
    ```typescript
    export type Book = {
-     id: string;
-     title: string;
-     authors: string[];
-     publication_year: number;
-     average_rating: number;
-     image_url: string;
-     ratings_count: number;
-     objectID?: string;
+   	id: string;
+   	title: string;
+   	authors: string[];
+   	publication_year: number;
+   	average_rating: number;
+   	image_url: string;
+   	ratings_count: number;
+   	objectID?: string;
    };
    ```
 
-10. Finally, update `src/routes/+page.svelte` to use these components:
+10. Replace the contents of `src/routes/+layout.svelte`:
 
     ```html
     <script lang="ts">
-      import { onDestroy, onMount } from 'svelte';
-      import BookList from '$lib/components/BookList.svelte';
-      import SearchBar from '$lib/components/SearchBar.svelte';
-      import { SearchService } from '$lib/searchService.svelte';
+    	import './layout.css';
 
-      const searchService = new SearchService();
-
-      onMount(() => {
-        searchService.start();
-      });
-
-      onDestroy(() => {
-        searchService.destroy();
-      });
+    	let { children } = $props();
     </script>
 
-    <h1>SvelteKit Search Bar</h1>
-    <SearchBar {searchService} />
-    <BookList {searchService} />
+    <svelte:head>
+    	<link rel="icon" type="image/png" href="/favicon.png" />
+    </svelte:head>
+    {@render children()}
+    ```
+
+    The layout imports a global stylesheet. Create it as an empty file (the source code's version sets up Tailwind CSS):
+
+    ```bash
+    touch src/routes/layout.css
+    ```
+
+11. Finally, update `src/routes/+page.svelte` to use these components:
+
+    ```html
+    <script lang="ts">
+    	import { onMount, onDestroy } from 'svelte';
+    	import { SearchService } from '$lib/searchService.svelte';
+    	import Heading from '$lib/components/Heading.svelte';
+    	import SearchBar from '$lib/components/SearchBar.svelte';
+    	import BookList from '$lib/components/BookList.svelte';
+
+    	const searchService = new SearchService();
+
+    	onMount(() => {
+    		searchService.start();
+    	});
+
+    	onDestroy(() => {
+    		searchService.destroy();
+    	});
+    </script>
+
+    <svelte:head>
+    	<title>SvelteKit Search Bar</title>
+    	<meta name="description" content="Search through our collection of books" />
+    </svelte:head>
+
+    <div class="min-h-screen bg-gray-50 px-4 py-8">
+    	<div class="mx-auto max-w-7xl">
+    		<Heading />
+    		<SearchBar {searchService} />
+    		<BookList {searchService} />
+    	</div>
+    </div>
     ```
 
     Since InstantSearch.js runs in the browser, disable server-side rendering for this route in `src/routes/+page.ts`:
@@ -520,13 +582,13 @@ Let's create the project structure step by step. After each step, we'll show you
 
     This page creates the search service, starts it when the component mounts and disposes it when the component is destroyed.
 
-11. Run the application:
+12. Run the application:
 
     ```bash
     npm run dev
     ```
 
-    This will start the development server and open your default browser to [http://localhost:5173](http://localhost:5173). You should see the search interface with the book search results.
+    This will start the development server. Open [http://localhost:5173](http://localhost:5173) in your browser and you should see the search interface with the book search results.
 
 You've successfully built a search interface with SvelteKit and Typesense!
 

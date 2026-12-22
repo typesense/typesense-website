@@ -31,7 +31,9 @@ This guide assumes you have a basic understanding of Kotlin and Android developm
 
 Please ensure you have the following installed on your machine before proceeding:
 
-- [Android Studio](https://developer.android.com/studio) (latest version)
+- [Android Studio](https://developer.android.com/studio) Iguana (2023.2.1) or newer, with Android SDK Platform 34
+- JDK 17 or newer (Android Studio's bundled JDK works)
+- An Android emulator or device running Android 8.0 (API 26) or later
 - [Docker](https://docs.docker.com/get-docker/) - You will need it to run a Typesense server locally and load it with some data
 - Basic knowledge of Kotlin, MVVM architecture, and Coroutines
 
@@ -54,12 +56,12 @@ Once Docker is installed, you can run a Typesense container in the background us
 
   ```bash
   export TYPESENSE_API_KEY=xyz
-    docker run -p 8108:8108 \
-      -v"$(pwd)"/typesense-data:/data typesense/typesense:{{ $site.themeConfig.typesenseLatestVersion }} \
-      --data-dir /data \
-      --api-key=$TYPESENSE_API_KEY \
-      --enable-cors \
-      -d
+  docker run -d -p 8108:8108 \
+    -v "$(pwd)"/typesense-data:/data \
+    typesense/typesense:{{ $site.themeConfig.typesenseLatestVersion }} \
+    --data-dir /data \
+    --api-key=$TYPESENSE_API_KEY \
+    --enable-cors
   ```
 
     </template>
@@ -75,7 +77,7 @@ Once Docker is installed, you can run a Typesense container in the background us
 
   ```shell
   CONTAINER ID   IMAGE                      COMMAND                  CREATED       STATUS       PORTS                                         NAMES
-  82dd6bdfaf66   typesense/typesense:latest   "/opt/typesense-serv…"   1 min ago   Up 1 minutes   0.0.0.0:8108->8108/tcp, [::]:8108->8108/tcp   nostalgic_babbage
+  82dd6bdfaf66   typesense/typesense:{{ $site.themeConfig.typesenseLatestVersion }}     "/opt/typesense-serv…"   1 min ago   Up 1 minutes   0.0.0.0:8108->8108/tcp, [::]:8108->8108/tcp   nostalgic_babbage
   ```
 
 - That's it! You are now ready to create collections and load data into your Typesense server.
@@ -127,7 +129,7 @@ Now that the collection is set up, we can load the sample dataset.
    gunzip books.jsonl.gz
    ```
 
-3. Load the dataset in to Typesense:
+3. Load the dataset into Typesense:
 
    ```shell
    curl "http://localhost:8108/collections/books/documents/import" \
@@ -142,63 +144,161 @@ Now you're ready to actually build the application.
 
 ## Step 3: Set up your Android project
 
-Open Android Studio and create a new "Empty Views Activity" project. Choose **Kotlin** as the language.
+Open Android Studio and create a new "Empty Views Activity" project. Name it `Typesense with Kotlin`, choose **Kotlin** as the language and **Kotlin DSL** as the build configuration language, set the package name to `org.typesense.samplekotlin` (the code in this guide uses that package), and set the minimum SDK to API 26. The project name gives the app its label and its `Theme.TypesenseWithKotlin` theme, which the manifest below refers to.
+
+Android Studio generates a `MainActivity.kt` in the `org.typesense.samplekotlin` package. Delete it, since we'll write our own `MainActivity` in the `presentation` package later in this guide.
 
 ### Add Dependencies
 
-Open your `app/build.gradle.kts` (or `build.gradle` if you are using Groovy) and add the following dependencies:
+The project keeps its dependency versions in Gradle's version catalog. Replace the contents of `gradle/libs.versions.toml` with the following, which adds the Typesense Java client, the Lifecycle libraries, Coroutines and Coil (for image loading):
 
-```kotlin
-dependencies {
-    // Typesense Java SDK
-    implementation("org.typesense:typesense-java:2.1.0")
-    
-    // Lifecycle and Viewmodel
-    implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.6.2")
-    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.6.2")
-    
-    // Coroutines
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
-    
-    // Image loading
-    implementation("io.coil-kt:coil:2.6.0")
-}
+```toml
+[versions]
+agp = "8.3.2"
+kotlin = "1.9.22"
+coreKtx = "1.12.0"
+junit = "4.13.2"
+junitVersion = "1.1.5"
+espressoCore = "3.5.1"
+appcompat = "1.6.1"
+material = "1.11.0"
+typesense = "2.1.0"
+lifecycle = "2.6.2"
+coroutines = "1.7.3"
+coil = "2.6.0"
+
+[libraries]
+androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
+junit = { group = "junit", name = "junit", version.ref = "junit" }
+androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "junitVersion" }
+androidx-espresso-core = { group = "androidx.test.espresso", name = "espresso-core", version.ref = "espressoCore" }
+androidx-appcompat = { group = "androidx.appcompat", name = "appcompat", version.ref = "appcompat" }
+material = { group = "com.google.android.material", name = "material", version.ref = "material" }
+typesense = { group = "org.typesense", name = "typesense-java", version.ref = "typesense" }
+androidx-lifecycle-viewmodel-ktx = { group = "androidx.lifecycle", name = "lifecycle-viewmodel-ktx", version.ref = "lifecycle" }
+androidx-lifecycle-runtime-ktx = { group = "androidx.lifecycle", name = "lifecycle-runtime-ktx", version.ref = "lifecycle" }
+kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
+coil = { group = "io.coil-kt", name = "coil", version.ref = "coil" }
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }
+kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 ```
 
-Enable **ViewBinding** in your `android` block:
+Then replace the contents of `app/build.gradle.kts` with the following. Besides the new dependencies, it turns on **ViewBinding** in the `android` block:
 
 ```kotlin
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.android)
+}
+
 android {
-    ...
+    namespace = "org.typesense.samplekotlin"
+    compileSdk = 34
+
+    defaultConfig {
+        applicationId = "org.typesense.samplekotlin"
+        minSdk = 26
+        targetSdk = 34
+        versionCode = 1
+        versionName = "1.0"
+
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+        }
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_11
+        targetCompatibility = JavaVersion.VERSION_11
+    }
+    kotlinOptions {
+        jvmTarget = "11"
+    }
     buildFeatures {
         viewBinding = true
     }
 }
+
+dependencies {
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.appcompat)
+    implementation(libs.material)
+    implementation(libs.typesense)
+    implementation(libs.androidx.lifecycle.viewmodel.ktx)
+    implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.coil)
+
+    testImplementation(libs.junit)
+    androidTestImplementation(libs.androidx.junit)
+    androidTestImplementation(libs.androidx.espresso.core)
+}
+```
+
+Finally, replace the contents of the top-level `build.gradle.kts`, so its plugin aliases match the version catalog:
+
+```kotlin
+// Top-level build file where you can add configuration options common to all sub-projects/modules.
+plugins {
+    alias(libs.plugins.android.application) apply false
+    alias(libs.plugins.kotlin.android) apply false
+}
+```
+
+Android Studio picks the Gradle version for a new project. Replace the contents of `gradle/wrapper/gradle-wrapper.properties` with the following, so the build uses Gradle 9.1.0, the version this guide was tested with:
+
+```properties
+distributionBase=GRADLE_USER_HOME
+distributionPath=wrapper/dists
+distributionSha256Sum=a17ddd85a26b6a7f5ddb71ff8b05fc5104c0202c6e64782429790c933686c806
+distributionUrl=https\://services.gradle.org/distributions/gradle-9.1.0-bin.zip
+networkTimeout=10000
+validateDistributionUrl=true
+zipStoreBase=GRADLE_USER_HOME
+zipStorePath=wrapper/dists
 ```
 
 ### Configure AndroidManifest.xml
 
 To allow your app to connect to the Typesense server, you need to add the INTERNET permission and enable cleartext traffic (since our local Docker container uses HTTP, not HTTPS).
 
-Open `app/src/main/AndroidManifest.xml` and make the following changes:
+Replace the contents of `app/src/main/AndroidManifest.xml` with the following. Besides the `INTERNET` permission and `android:usesCleartextTraffic="true"`, it points the launcher activity at `.presentation.MainActivity`:
 
 ```xml
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- 1. Add Internet Permission -->
     <uses-permission android:name="android.permission.INTERNET" />
 
     <application
-        ...
-        <!-- 2. Allow HTTP traffic for local development -->
+        android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.TypesenseWithKotlin"
         android:usesCleartextTraffic="true">
-        
+
         <activity
             android:name=".presentation.MainActivity"
-            ...
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
         </activity>
     </application>
+
 </manifest>
 ```
 
@@ -211,21 +311,36 @@ In a production app, you should always use HTTPS and avoid `usesCleartextTraffic
 We'll follow the Clean Architecture / MVVM pattern. Here's how the core files will be organized:
 
 ```plaintext
-app/src/main/java/org/typesense/samplekotlin/
-├── data/
-│   └── repository/
-│       └── TypesenseBookRepository.kt
-├── domain/
-│   ├── model/
-│   │   └── Book.kt
-│   ├── repository/
-│   │   └── BookRepository.kt
-│   └── usecase/
-│       └── SearchBooksUseCase.kt
-└── presentation/
-    ├── MainActivity.kt
-    ├── BookViewModel.kt
-    └── BookAdapter.kt
+app/src/main/
+├── AndroidManifest.xml
+├── java/org/typesense/samplekotlin/
+│   ├── data/
+│   │   └── repository/
+│   │       └── TypesenseBookRepository.kt
+│   ├── domain/
+│   │   ├── model/
+│   │   │   └── Book.kt
+│   │   ├── repository/
+│   │   │   └── BookRepository.kt
+│   │   └── usecase/
+│   │       └── SearchBooksUseCase.kt
+│   └── presentation/
+│       ├── MainActivity.kt
+│       ├── BookViewModel.kt
+│       └── BookAdapter.kt
+└── res/
+    ├── drawable/
+    │   ├── badge_bg.xml
+    │   ├── ic_kotlin_logo.xml
+    │   └── search_bg.xml
+    ├── layout/
+    │   ├── activity_main.xml
+    │   └── item_book.xml
+    ├── values/
+    │   ├── colors.xml
+    │   └── themes.xml
+    └── values-night/
+        └── themes.xml
 ```
 
 ## Implementation
@@ -243,7 +358,8 @@ data class Book(
     val authors: List<String>,
     val publicationYear: Int?,
     val imageUrl: String?,
-    val averageRating: Double?
+    val averageRating: Double?,
+    val ratingsCount: Int?
 )
 ```
 
@@ -281,7 +397,6 @@ class TypesenseBookRepository(private val client: Client) : BookRepository {
         val searchParameters = SearchParameters()
             .q(query)
             .queryBy("title,authors")
-            .sortBy("average_rating:desc")
 
         val searchResult = client.collections("books").documents().search(searchParameters)
 
@@ -291,9 +406,10 @@ class TypesenseBookRepository(private val client: Client) : BookRepository {
                 id = document["id"]?.toString() ?: "",
                 title = document["title"]?.toString() ?: "",
                 authors = (document["authors"] as? List<*>)?.map { it.toString() } ?: emptyList(),
-                publicationYear = (document["publication_year"] as? Double)?.toInt(),
+                publicationYear = (document["publication_year"] as? Number)?.toInt(),
                 imageUrl = document["image_url"]?.toString(),
-                averageRating = document["average_rating"] as? Double
+                averageRating = (document["average_rating"] as? Number)?.toDouble(),
+                ratingsCount = (document["ratings_count"] as? Number)?.toInt()
             )
         } ?: emptyList()
     }
@@ -306,8 +422,8 @@ Let's break down what's happening here:
 *   **`SearchParameters`**: This is where we configure our search.
     *   `.q(query)`: The actual search term entered by the user.
     *   `.queryBy("title,authors")`: Tells Typesense which fields to look into.
-    *   `.sortBy("average_rating:desc")`: Ensures our results are sorted by popularity/quality.
-*   **Result Mapping**: Typesense returns documents as generic Maps. We map these results to our strongly-typed `Book` domain model to make them easier to work with in the UI.
+    *   We don't set `sortBy`, so Typesense ranks results by how well they match the query, then by the collection's default sorting field, `ratings_count`.
+*   **Result Mapping**: Typesense returns documents as generic Maps. We map these results to our strongly-typed `Book` domain model to make them easier to work with in the UI. Numbers in those Maps come back as `Integer` or `Double` depending on the value (`publication_year` is always an `Integer`), which is why we read them as `Number` before converting.
 
 ### 4. Create the Search Use Case
 
@@ -387,7 +503,363 @@ Key concepts in this ViewModel:
 *   **`StateFlow`**: This is a reactive data stream that holds the current UI state. The Activity will "collect" this flow and update the UI whenever the state changes.
 *   **`viewModelScope.launch`**: This launches a coroutine that is automatically cancelled when the ViewModel is cleared (e.g., when the user leaves the screen). This prevents memory leaks and unnecessary network calls.
 
-### 6. Set up the UI (MainActivity)
+### 6. Create the Layouts
+
+The layouts use a small color palette and a few drawables. Replace the contents of `app/src/main/res/values/colors.xml` with:
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="background">#F9FAFB</color>
+    <color name="card_background">#FFFFFF</color>
+    <color name="search_background">#FFFFFF</color>
+    <color name="border">#E5E7EB</color>
+    <color name="cover_placeholder">#F3F4F6</color>
+    <color name="text_primary">#111827</color>
+    <color name="text_secondary">#4B5563</color>
+    <color name="text_tertiary">#6B7280</color>
+    <color name="typesense_pink">#E5426D</color>
+    <color name="star_amber">#F59E0B</color>
+    <color name="black">#FF000000</color>
+    <color name="white">#FFFFFFFF</color>
+</resources>
+```
+
+The app theme uses the same colors. Replace the contents of both `app/src/main/res/values/themes.xml` and `app/src/main/res/values-night/themes.xml` with:
+
+```xml
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Base application theme. -->
+    <style name="Theme.TypesenseWithKotlin" parent="Theme.MaterialComponents.Light.NoActionBar">
+        <!-- Primary brand color. -->
+        <item name="colorPrimary">@color/text_primary</item>
+        <item name="colorPrimaryVariant">@color/black</item>
+        <item name="colorOnPrimary">@color/white</item>
+        <!-- Secondary brand color. -->
+        <item name="colorSecondary">@color/typesense_pink</item>
+        <item name="colorSecondaryVariant">@color/typesense_pink</item>
+        <item name="colorOnSecondary">@color/white</item>
+        <!-- Status bar color. -->
+        <item name="android:statusBarColor">@color/background</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowBackground">@color/background</item>
+    </style>
+</resources>
+```
+
+Create `app/src/main/res/drawable/search_bg.xml` for the rounded search field:
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <solid android:color="@color/search_background" />
+    <corners android:radius="12dp" />
+    <stroke android:width="1dp" android:color="@color/border" />
+</shape>
+```
+
+Create `app/src/main/res/drawable/badge_bg.xml` for the "powered by" badge under the title:
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <solid android:color="@color/card_background" />
+    <corners android:radius="100dp" />
+    <stroke android:width="1dp" android:color="@color/border" />
+</shape>
+```
+
+And create `app/src/main/res/drawable/ic_kotlin_logo.xml`, the Kotlin logo inside that badge:
+
+```xml
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path android:pathData="M24,24L0,24L0,0L24,0L12,12L24,24Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="24"
+                android:endY="0"
+                android:startX="0"
+                android:startY="24"
+                android:type="linear">
+                <item
+                    android:color="#FF0095D5"
+                    android:offset="0.0" />
+                <item
+                    android:color="#FF3C83DC"
+                    android:offset="0.17" />
+                <item
+                    android:color="#FF6D74E1"
+                    android:offset="0.33" />
+                <item
+                    android:color="#FF806EE3"
+                    android:offset="0.5" />
+                <item
+                    android:color="#FFA4508B"
+                    android:offset="0.67" />
+                <item
+                    android:color="#FFB84381"
+                    android:offset="0.83" />
+                <item
+                    android:color="#FFD1356C"
+                    android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>
+```
+
+Now replace the contents of `app/src/main/res/layout/activity_main.xml` with a title, the "powered by" badge, a search field, a `RecyclerView` for the results, and a loading spinner:
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/background"
+    android:orientation="vertical"
+    android:paddingTop="32dp">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:maxLines="1"
+        android:text="Kotlin Search Bar"
+        android:textColor="@color/text_primary"
+        android:textSize="28sp"
+        android:textStyle="bold" />
+
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:layout_marginTop="16dp"
+        android:background="@drawable/badge_bg"
+        android:orientation="horizontal"
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="6dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="powered by "
+            android:textColor="@color/text_secondary"
+            android:textSize="14sp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="typesense"
+            android:textColor="@color/typesense_pink"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text=" &amp; "
+            android:textColor="@color/text_secondary"
+            android:textSize="14sp" />
+
+        <ImageView
+            android:layout_width="16dp"
+            android:layout_height="16dp"
+            android:layout_gravity="center_vertical"
+            android:layout_marginStart="4dp"
+            android:src="@drawable/ic_kotlin_logo" />
+    </LinearLayout>
+
+    <EditText
+        android:id="@+id/searchEditText"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="20dp"
+        android:layout_marginTop="24dp"
+        android:background="@drawable/search_bg"
+        android:hint="Search books..."
+        android:textColorHint="@color/text_secondary"
+        android:imeOptions="actionSearch"
+        android:inputType="text|textNoSuggestions"
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="14dp"
+        android:textColor="@color/text_primary"
+        android:textSize="16sp" />
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:layout_marginTop="16dp">
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/recyclerView"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:paddingHorizontal="12dp"
+            android:paddingBottom="16dp" />
+
+        <ProgressBar
+            android:id="@+id/progressBar"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:visibility="gone" />
+    </FrameLayout>
+
+</LinearLayout>
+```
+
+Then create `app/src/main/res/layout/item_book.xml` for a single book card in the grid:
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.cardview.widget.CardView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_margin="6dp"
+    app:cardBackgroundColor="@color/card_background"
+    app:cardCornerRadius="16dp"
+    app:cardElevation="2dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <ImageView
+            android:id="@+id/bookCoverImageView"
+            android:layout_width="match_parent"
+            android:layout_height="220dp"
+            android:scaleType="centerCrop"
+            android:background="@color/cover_placeholder" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="12dp">
+
+            <TextView
+                android:id="@+id/titleTextView"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="3"
+                android:minLines="3"
+                android:textColor="@color/text_primary"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/authorsTextView"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="@color/text_secondary"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/yearTextView"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:textColor="@color/text_tertiary"
+                android:textSize="11sp" />
+
+            <TextView
+                android:id="@+id/starsTextView"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:textColor="@color/star_amber"
+                android:textSize="14sp" />
+
+            <TextView
+                android:id="@+id/ratingTextView"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:textColor="@color/text_secondary"
+                android:textSize="12sp" />
+
+        </LinearLayout>
+    </LinearLayout>
+</androidx.cardview.widget.CardView>
+```
+
+With `viewBinding` turned on, Android Studio generates `ActivityMainBinding` and `ItemBookBinding` classes from these two layouts, which is how the Kotlin code below reaches each view by its ID.
+
+### 7. Create the RecyclerView Adapter
+
+Create `presentation/BookAdapter.kt`. The adapter binds each `Book` to a card, sizes the cover to the 2:3 shape of a book cover, and uses Coil to load the cover image:
+
+```kotlin
+package org.typesense.samplekotlin.presentation
+
+import android.view.LayoutInflater
+import android.view.ViewGroup
+import androidx.recyclerview.widget.DiffUtil
+import androidx.recyclerview.widget.ListAdapter
+import androidx.recyclerview.widget.RecyclerView
+import coil.load
+import java.util.Locale
+import org.typesense.samplekotlin.databinding.ItemBookBinding
+import org.typesense.samplekotlin.domain.model.Book
+
+class BookAdapter : ListAdapter<Book, BookAdapter.BookViewHolder>(BookDiffCallback()) {
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): BookViewHolder {
+        val binding = ItemBookBinding.inflate(LayoutInflater.from(parent.context), parent, false)
+        // Two columns, minus the card's 6dp margin on each side
+        val coverWidth = (parent.width - parent.paddingStart - parent.paddingEnd) / 2 -
+            (12 * parent.resources.displayMetrics.density).toInt()
+        // Give the cover the 2:3 shape of a book cover, so centerCrop doesn't cut it off
+        binding.bookCoverImageView.layoutParams.height = coverWidth * 3 / 2
+        return BookViewHolder(binding)
+    }
+
+    override fun onBindViewHolder(holder: BookViewHolder, position: Int) {
+        holder.bind(getItem(position))
+    }
+
+    class BookViewHolder(private val binding: ItemBookBinding) : RecyclerView.ViewHolder(binding.root) {
+        fun bind(book: Book) {
+            binding.titleTextView.text = book.title
+            binding.authorsTextView.text = book.authors.joinToString(", ") { it.trim() }
+            binding.yearTextView.text = book.publicationYear?.toString() ?: ""
+
+            val rating = book.averageRating?.takeIf { it.isFinite() }?.coerceIn(0.0, 5.0) ?: 0.0
+            binding.starsTextView.text = "★".repeat(Math.round(rating).toInt())
+            binding.ratingTextView.text = String.format(
+                Locale.US, "%.1f (%,d ratings)", rating, book.ratingsCount ?: 0
+            )
+
+            binding.bookCoverImageView.load(book.imageUrl) {
+                crossfade(true)
+                placeholder(android.R.color.darker_gray)
+                error(android.R.color.darker_gray)
+            }
+        }
+    }
+
+    class BookDiffCallback : DiffUtil.ItemCallback<Book>() {
+        override fun areItemsTheSame(oldItem: Book, newItem: Book): Boolean = oldItem.id == newItem.id
+        override fun areContentsTheSame(oldItem: Book, newItem: Book): Boolean = oldItem == newItem
+    }
+}
+```
+
+### 8. Set up the UI (MainActivity)
 
 Finally, bring everything together in `presentation/MainActivity.kt`.
 
@@ -399,10 +871,18 @@ import android.view.View
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.widget.addTextChangedListener
-import androidx.lifecycle.*
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.GridLayoutManager
-import kotlinx.coroutines.*
-import org.typesense.api.*
+import androidx.recyclerview.widget.LinearLayoutManager
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import org.typesense.api.Client
+import org.typesense.api.Configuration
 import org.typesense.resources.Node
 import org.typesense.samplekotlin.data.repository.TypesenseBookRepository
 import org.typesense.samplekotlin.databinding.ActivityMainBinding
@@ -424,25 +904,34 @@ class MainActivity : AppCompatActivity() {
         setupRecyclerView()
         setupSearch()
         observeUiState()
-        
-        // Initial search to show books
-        viewModel.search("*") 
+
+        // Initial search to show all books
+        viewModel.search("*")
     }
 
     private fun setupViewModel() {
-        // 10.0.2.2 is the special IP to access your machine's localhost from the Android emulator.
+        // Local Typesense configuration
+        // 10.0.2.2 is the special IP address to access the host machine from the Android emulator.
+        // If you are using a physical device, use your machine's local IP (e.g., 192.168.1.x).
         val nodes = listOf(Node("http", "10.0.2.2", "8108"))
-        val configuration = Configuration(nodes, Duration.ofSeconds(2), "xyz") 
+        val configuration = Configuration(nodes, Duration.ofSeconds(2), "xyz")
         val client = Client(configuration)
-        
+
         val repository = TypesenseBookRepository(client)
         val useCase = SearchBooksUseCase(repository)
-        
+
         viewModel = ViewModelProvider(this, object : ViewModelProvider.Factory {
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                @Suppress("UNCHECKED_CAST")
                 return BookViewModel(useCase) as T
             }
         })[BookViewModel::class.java]
+    }
+
+    private fun setupRecyclerView() {
+        val adapter = BookAdapter()
+        binding.recyclerView.layoutManager = GridLayoutManager(this, 2)
+        binding.recyclerView.adapter = adapter
     }
 
     private fun setupSearch() {
@@ -460,7 +949,12 @@ class MainActivity : AppCompatActivity() {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.uiState.collect { state ->
                     when (state) {
-                        is BookUiState.Loading -> binding.progressBar.visibility = View.VISIBLE
+                        is BookUiState.Idle -> {
+                            binding.progressBar.visibility = View.GONE
+                        }
+                        is BookUiState.Loading -> {
+                            binding.progressBar.visibility = View.VISIBLE
+                        }
                         is BookUiState.Success -> {
                             binding.progressBar.visibility = View.GONE
                             (binding.recyclerView.adapter as BookAdapter).submitList(state.books)
@@ -469,16 +963,10 @@ class MainActivity : AppCompatActivity() {
                             binding.progressBar.visibility = View.GONE
                             Toast.makeText(this@MainActivity, state.message, Toast.LENGTH_SHORT).show()
                         }
-                        else -> binding.progressBar.visibility = View.GONE
                     }
                 }
             }
         }
-    }
-
-    private fun setupRecyclerView() {
-        binding.recyclerView.layoutManager = GridLayoutManager(this, 2)
-        binding.recyclerView.adapter = BookAdapter()
     }
 }
 ```
@@ -565,7 +1053,7 @@ Instead, implement an architectural pattern where your Android app communicates 
 
 Here's the complete source code for this project on GitHub:
 
-[https://github.com/typesense/code-samples/tree/master/typesense-kotlin](https://github.com/typesense/code-samples/tree/master/typesense-kotlin)
+[https://github.com/typesense/code-samples/tree/master/typesense-kotlin-search](https://github.com/typesense/code-samples/tree/master/typesense-kotlin-search)
 
 ## Need Help?
 

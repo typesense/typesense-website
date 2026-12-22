@@ -25,7 +25,7 @@ Why developers choose Typesense:
 
 This guide will use [Solid.js](https://www.solidjs.com/), a modern JavaScript framework for building reactive user interfaces with fine-grained reactivity.
 
-Please ensure you have [Node.js](https://nodejs.org/en) and [Docker](https://docs.docker.com/get-docker/) installed on your machine before proceeding. You will need it to run a typesense server locally and load it with some data. This will be used as a backend for this project.
+Please ensure you have [Node.js](https://nodejs.org/en) (version 20.19.0 or later on Node.js 20, or 22.12.0 and later) and [Docker](https://docs.docker.com/get-docker/) installed on your machine before proceeding. You will need it to run a typesense server locally and load it with some data. This will be used as a backend for this project.
 
 This guide will use a Linux environment, but you can adapt the commands to your operating system.
 
@@ -46,12 +46,12 @@ Once Docker is installed, you can run a Typesense container in the background us
 
   ```bash
   export TYPESENSE_API_KEY=xyz
-    docker run -p 8108:8108 \
-      -v"$(pwd)"/typesense-data:/data typesense/typesense:{{ $site.themeConfig.typesenseLatestVersion }} \
-      --data-dir /data \
-      --api-key=$TYPESENSE_API_KEY \
-      --enable-cors \
-      -d
+  docker run -d -p 8108:8108 \
+    -v "$(pwd)"/typesense-data:/data \
+    typesense/typesense:{{ $site.themeConfig.typesenseLatestVersion }} \
+    --data-dir /data \
+    --api-key=$TYPESENSE_API_KEY \
+    --enable-cors
   ```
 
     </template>
@@ -67,7 +67,7 @@ Once Docker is installed, you can run a Typesense container in the background us
 
   ```shell
   CONTAINER ID   IMAGE                      COMMAND                  CREATED       STATUS       PORTS                                         NAMES
-  82dd6bdfaf66   typesense/typesense:latest   "/opt/typesense-serv…"   1 min ago   Up 1 minutes   0.0.0.0:8108->8108/tcp, [::]:8108->8108/tcp   nostalgic_babbage
+  82dd6bdfaf66   typesense/typesense:{{ $site.themeConfig.typesenseLatestVersion }}     "/opt/typesense-serv…"   1 min ago   Up 1 minutes   0.0.0.0:8108->8108/tcp, [::]:8108->8108/tcp   nostalgic_babbage
   ```
 
 - That's it! You are now ready to create collections and load data into your Typesense server.
@@ -119,7 +119,7 @@ Now that the collection is set up, we can load the sample dataset.
    gunzip books.jsonl.gz
    ```
 
-3. Load the dataset in to Typesense:
+3. Load the dataset into Typesense:
 
    ```shell
    curl "http://localhost:8108/collections/books/documents/import" \
@@ -137,24 +137,24 @@ Now you're ready to actually build the application.
 Create a new Solid.js project using this command:
 
 ```shell
-npm create vite@latest typesense-solid-js-search -- --template solid-ts
+npm create vite@8.3.0 typesense-solid-js-search -- --template solid-ts --no-interactive
 ```
 
 This will scaffold a new Solid.js project with TypeScript support.
 
-Once your project scaffolding is ready, navigate to the project directory and install these three dependencies that will help you with implementing the search functionality:
+Once your project scaffolding is ready, navigate to the project directory and install these two dependencies that will help you with implementing the search functionality:
 
 ```shell
 cd typesense-solid-js-search
 npm install
-npm i typesense typesense-instantsearch-adapter instantsearch.js
+npm i typesense-instantsearch-adapter@2.9.0 instantsearch.js@4.125.0 solid-js@1.9.21
+npm i -D vite@7.3.8 vite-plugin-solid@2.11.17
 ```
+
+The `solid-js`, `vite` and `vite-plugin-solid` versions pins Solid.js and Vite to the versions this guide was tested with.
 
 Let's go over these dependencies one by one:
 
-- **typesense**
-  - Official JavaScript client for Typesense.
-  - It isn't required for the UI, but it is needed if you want to interact with the Typesense server programmatically.
 - [**instantsearch.js**](https://www.npmjs.com/package/instantsearch.js)
   - A vanilla JavaScript library from Algolia that provides ready-to-use UI widgets for building search interfaces.
   - Offers widgets like `searchBox`, `hits`, `stats` and others that make displaying search results easy.
@@ -164,6 +164,7 @@ Let's go over these dependencies one by one:
   - This is the key library that acts as a bridge between `instantsearch.js` and our self-hosted Typesense server.
   - This implements the `InstantSearch.js` adapter that `instantsearch.js` expects.
   - Translates the `InstantSearch.js` queries to Typesense API calls.
+  - Installs the official Typesense JavaScript client, `typesense`, as its own dependency.
 
 ## Project Structure
 
@@ -174,18 +175,17 @@ Let's create the project structure step by step. After each step, we'll show you
    ```plaintext
    typesense-solid-js-search/
    ├── node_modules/
-   ├── public/
-   │   └── favicon.svg
    ├── src/
+   │   ├── App.css
    │   ├── App.tsx
    │   ├── index.css
    │   └── index.tsx
-   ├── .gitignore
    ├── index.html
    ├── package-lock.json
    ├── package.json
    ├── tsconfig.app.json
    ├── tsconfig.json
+   ├── tsconfig.node.json
    └── vite.config.ts
    ```
 
@@ -200,20 +200,19 @@ Let's create the project structure step by step. After each step, we'll show you
 
    ```plaintext
    typesense-solid-js-search/
-   ├── public/
-   │   └── favicon.svg
    ├── src/
    │   ├── utils/
    │   │   └── typesense.ts
+   │   ├── App.css
    │   ├── App.tsx
    │   ├── index.css
    │   └── index.tsx
-   ├── .gitignore
    ├── index.html
    ├── package-lock.json
    ├── package.json
    ├── tsconfig.app.json
    ├── tsconfig.json
+   ├── tsconfig.node.json
    └── vite.config.ts
    ```
 
@@ -262,14 +261,15 @@ Let's create the project structure step by step. After each step, we'll show you
    touch src/components/BookSearch.tsx src/components/BookSearch.module.css
    touch src/components/BookList.tsx src/components/BookList.module.css
    touch src/components/BookCard.tsx src/components/BookCard.module.css
+   touch src/components/Heading.module.css
    ```
+
+   Copy [`Heading.tsx`](https://github.com/typesense/code-samples/blob/master/typesense-solid-js-search/src/components/Heading.tsx) and [`icons.tsx`](https://github.com/typesense/code-samples/blob/master/typesense-solid-js-search/src/components/icons.tsx) into `src/components/`. `Heading` imports the logos from `icons.tsx`.
 
    Your project structure should now look like this:
 
    ```plaintext
    typesense-solid-js-search/
-   ├── public/
-   │   └── favicon.svg
    ├── src/
    │   ├── components/
    │   │   ├── BookCard.tsx
@@ -278,17 +278,21 @@ Let's create the project structure step by step. After each step, we'll show you
    │   │   ├── BookList.module.css
    │   │   ├── BookSearch.tsx
    │   │   ├── BookSearch.module.css
+   │   │   ├── Heading.tsx
+   │   │   ├── Heading.module.css
+   │   │   └── icons.tsx
    │   ├── utils/
    │   │   └── typesense.ts
+   │   ├── App.css
    │   ├── App.tsx
    │   ├── index.css
    │   └── index.tsx
-   ├── .gitignore
    ├── index.html
    ├── package-lock.json
    ├── package.json
    ├── tsconfig.app.json
    ├── tsconfig.json
+   ├── tsconfig.node.json
    └── vite.config.ts
    ```
 
@@ -516,8 +520,6 @@ Let's create the project structure step by step. After each step, we'll show you
 
    ```plaintext
    typesense-solid-js-search/
-   ├── public/
-   │   └── favicon.svg
    ├── src/
    │   ├── components/
    │   │   ├── BookCard.tsx
@@ -526,48 +528,72 @@ Let's create the project structure step by step. After each step, we'll show you
    │   │   ├── BookList.module.css
    │   │   ├── BookSearch.tsx
    │   │   ├── BookSearch.module.css
+   │   │   ├── Heading.tsx
+   │   │   ├── Heading.module.css
+   │   │   └── icons.tsx
    │   ├── types/
    │   │   └── Book.ts
    │   ├── utils/
    │   │   └── typesense.ts
+   │   ├── App.css
    │   ├── App.tsx
    │   ├── index.css
    │   └── index.tsx
-   ├── .gitignore
    ├── index.html
    ├── package-lock.json
    ├── package.json
    ├── tsconfig.app.json
    ├── tsconfig.json
+   ├── tsconfig.node.json
    └── vite.config.ts
    ```
 
-9. Finally, update your `src/App.tsx` to use these components:
+9. Replace the contents of `index.html` in the project root:
 
-   ```typescript
-   import "./App.css";
-   import { BookSearch } from "./components/BookSearch";
+    ```html
+    <!doctype html>
+    <html lang="en">
+      <head>
+        <meta charset="UTF-8" />
+        <link rel="icon" type="image/png" href="/favicon.png" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>Typesense Solid.js Search</title>
+      </head>
+      <body>
+        <div id="root"></div>
+        <script type="module" src="/src/index.tsx"></script>
+      </body>
+    </html>
+    ```
 
-   function App() {
-     return (
-       <>
-         <BookSearch />
-       </>
-     );
-   }
+10. Finally, update your `src/App.tsx` to use these components:
 
-   export default App;
-   ```
+    ```typescript
+    import "./App.css";
+    import Heading from "./components/Heading";
+    import { BookSearch } from "./components/BookSearch";
 
-   This is the main app component that brings together all the required components. The `BookSearch` component contains the entire search interface.
+    function App() {
+      return (
+        <>
+          <Heading />
+          <BookSearch />
+        </>
+      );
+    }
 
-10. Run the application:
+    export default App;
+    ```
+
+    This is the main app component that brings together all the required components. The `BookSearch` component contains the entire search interface.
+
+11. Run the application:
 
     ```bash
     npm run dev
     ```
 
-    This will start the development server and open your default browser to [http://localhost:5173](http://localhost:5173). You should see the search interface with the book search results.
+    This will start the development server. Open [http://localhost:5173](http://localhost:5173) in your browser and you should see the search interface with the book search results.
 
 You've successfully built a search interface with Solid.js and Typesense!
 

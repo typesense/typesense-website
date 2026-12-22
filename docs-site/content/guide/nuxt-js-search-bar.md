@@ -25,7 +25,7 @@ What sets Typesense apart:
 
 This guide will use [Nuxt.js](https://nuxt.com/), a [Vue.js](https://vuejs.org/) framework for building full-stack web applications.
 
-Please ensure you have [Node.js](https://nodejs.org/en) and [Docker](https://docs.docker.com/get-docker/) installed on your machine before proceeding. You will need it to run a typesense server locally and load it with some data. This will be used as a backend for this project.
+Please ensure you have [Node.js](https://nodejs.org/en) (version 22.22.3 or later on Node.js 22, 24.15.0 or later on Node.js 24, or Node.js 26 and later) and [Docker](https://docs.docker.com/get-docker/) installed on your machine before proceeding. You will need it to run a typesense server locally and load it with some data. This will be used as a backend for this project.
 
 This guide will use a Linux environment, but you can adapt the commands to your operating system.
 
@@ -46,12 +46,12 @@ Once Docker is installed, you can run a Typesense container in the background us
 
   ```bash
   export TYPESENSE_API_KEY=xyz
-    docker run -p 8108:8108 \
-      -v"$(pwd)"/typesense-data:/data typesense/typesense:{{ $site.themeConfig.typesenseLatestVersion }} \
-      --data-dir /data \
-      --api-key=$TYPESENSE_API_KEY \
-      --enable-cors \
-      -d
+  docker run -d -p 8108:8108 \
+    -v "$(pwd)"/typesense-data:/data \
+    typesense/typesense:{{ $site.themeConfig.typesenseLatestVersion }} \
+    --data-dir /data \
+    --api-key=$TYPESENSE_API_KEY \
+    --enable-cors
   ```
 
     </template>
@@ -67,7 +67,7 @@ Once Docker is installed, you can run a Typesense container in the background us
 
   ```shell
   CONTAINER ID   IMAGE                      COMMAND                  CREATED       STATUS       PORTS                                         NAMES
-  82dd6bdfaf66   typesense/typesense:latest   "/opt/typesense-serv…"   1 min ago   Up 1 minutes   0.0.0.0:8108->8108/tcp, [::]:8108->8108/tcp   nostalgic_babbage
+  82dd6bdfaf66   typesense/typesense:{{ $site.themeConfig.typesenseLatestVersion }}     "/opt/typesense-serv…"   1 min ago   Up 1 minutes   0.0.0.0:8108->8108/tcp, [::]:8108->8108/tcp   nostalgic_babbage
   ```
 
 - That's it! You are now ready to create collections and load data into your Typesense server.
@@ -119,7 +119,7 @@ Now that the collection is set up, we can load the sample dataset.
     gunzip books.jsonl.gz
     ```
 
-3. Load the dataset in to Typesense:
+3. Load the dataset into Typesense:
 
     ```shell
     curl "http://localhost:8108/collections/books/documents/import" \
@@ -137,10 +137,10 @@ Now you're ready to actually build the application.
 Create a new Nuxt.js project using this command:
 
 ```shell
-npm create nuxt@latest
+npm create nuxt@4.2.0 -- typesense-nuxt-search-bar --template minimal --packageManager npm --gitInit
 ```
 
-Choose the minimal template and name your project. Then it will ask you which package manager you want to use. Choose your preferred option (npm, yarn, or pnpm).
+This creates the project from the minimal template, installs its dependencies with npm and initializes a git repository. When it asks whether you'd like to browse and install modules, choose No: this project doesn't need any.
 
 Once your project scaffolding is ready, navigate to the project directory:
 
@@ -148,17 +148,15 @@ Once your project scaffolding is ready, navigate to the project directory:
 cd typesense-nuxt-search-bar
 ```
 
-Now you need to install these dependencies that will help you with implementing the search functionality:
+Now you need to install these dependencies that will help you with implementing the search functionality. The first command also pins Nuxt, Vue and Vue Router to the versions this guide was tested with, and the second one adds the Node.js type definitions that `nuxt.config.ts` uses for `process.env`:
 
 ```shell
-npm install typesense typesense-instantsearch-adapter vue-instantsearch
+npm install nuxt@4.7.1 vue@3.5.47 vue-router@5.7.5 typesense-instantsearch-adapter@3.0.4 vue-instantsearch@4.35.0
+npm install -D @types/node@20.19.43
 ```
 
 Let's go over these dependencies one by one:
 
-- **typesense**
-  - Official JavaScript client for Typesense.
-  - It isn't required for the UI, but it is needed if you want to interact with the Typesense server from Nuxt.js server routes.
 - [**vue-instantsearch**](https://www.npmjs.com/package/vue-instantsearch?activeTab=readme)
   - A Vue library from Algolia that provides ready-to-use UI components for building search interfaces.
   - Offers components like SearchBox, Hits and others that make displaying search results easy.
@@ -168,9 +166,10 @@ Let's go over these dependencies one by one:
   - This is the key library that acts as a bridge between `vue-instantsearch` and our self-hosted Typesense server.
   - This implements the `InstantSearch.js` adapter that `vue-instantsearch` expects.
   - Translates the `InstantSearch.js` queries to Typesense API calls.
+  - Installs the official Typesense JavaScript client, `typesense`, as its own dependency.
 
 :::tip Note
-This tutorial uses vanilla CSS for styling to keep things simple and framework-agnostic. Check the full source code in the [GitHub repository](https://github.com/typesense/code-samples/tree/master/typesense-nuxt-search-bar).
+This tutorial uses vanilla CSS for styling, which we've left out since it's not the focus of this guide. Check the full source code in the [GitHub repository](https://github.com/typesense/code-samples/tree/master/typesense-nuxt-search-bar). The same goes for the `Heading` component, which only renders the page title and logos.
 :::
 
 ## Project Structure
@@ -182,24 +181,20 @@ Let's create the project structure step by step. After each step, we'll show you
     ```plaintext
     typesense-nuxt-search-bar/
     ├── node_modules/
-    ├── public/
-    │   └── favicon.ico
-    ├── server/
-    │   └── tsconfig.json
-    ├── .gitignore
-    ├── .nuxt/
-    ├── app.vue
+    ├── app/
+    │   └── app.vue
     ├── nuxt.config.ts
+    ├── package-lock.json
     ├── package.json
-    ├── README.md
     └── tsconfig.json
     ```
 
 2. Update your `nuxt.config.ts` to configure environment variables:
 
     ```typescript
+    // https://nuxt.com/docs/api/configuration/nuxt-config
     export default defineNuxtConfig({
-      compatibilityDate: "2024-07-15",
+      compatibilityDate: "2025-07-15",
       devtools: { enabled: true },
       runtimeConfig: {
         public: {
@@ -233,14 +228,14 @@ Let's create the project structure step by step. After each step, we'll show you
 
     ```plaintext
     typesense-nuxt-search-bar/
+    ├── app/
+    │   └── app.vue
     ├── components/
     ├── types/
     ├── utils/
     │   └── instantSearchAdapter.ts
-    ├── public/
-    │   └── favicon.ico
-    ├── app.vue
     ├── nuxt.config.ts
+    ├── package-lock.json
     ├── package.json
     └── tsconfig.json
     ```
@@ -249,7 +244,7 @@ Let's create the project structure step by step. After each step, we'll show you
 
     ```typescript
     import TypesenseInstantsearchAdapter from "typesense-instantsearch-adapter";
-    
+
     export const createTypesenseAdapter = (config: {
       apiKey: string;
       host: string;
@@ -320,25 +315,26 @@ Let's create the project structure step by step. After each step, we'll show you
 7. Create the component files:
 
     ```bash
-    touch components/SearchBar.vue components/BookList.vue components/BookCard.vue
+    touch components/Heading.vue components/SearchBar.vue components/BookList.vue components/BookCard.vue
     ```
 
     Your project structure should now look like this:
 
     ```plaintext
     typesense-nuxt-search-bar/
+    ├── app/
+    │   └── app.vue
     ├── components/
     │   ├── BookCard.vue
     │   ├── BookList.vue
+    │   ├── Heading.vue
     │   └── SearchBar.vue
     ├── types/
     │   └── Book.ts
     ├── utils/
     │   └── instantSearchAdapter.ts
-    ├── public/
-    │   └── favicon.ico
-    ├── app.vue
     ├── nuxt.config.ts
+    ├── package-lock.json
     ├── package.json
     └── tsconfig.json
     ```
@@ -349,7 +345,7 @@ Let's create the project structure step by step. After each step, we'll show you
     <script setup lang="ts">
     import { AisSearchBox } from "vue-instantsearch/vue3/es";
     </script>
-    
+
     <template>
       <div class="search-container">
         <ais-search-box
@@ -411,7 +407,7 @@ Let's create the project structure step by step. After each step, we'll show you
     import type { Book } from "../types/Book";
     import BookCard from "./BookCard.vue";
     </script>
-    
+
     <template>
       <ais-hits>
         <template #default="{ items }">
@@ -428,7 +424,6 @@ Let's create the project structure step by step. After each step, we'll show you
         </template>
       </ais-hits>
     </template>
-    
     ```
 
     This component uses the `AisHits` component from `vue-instantsearch` which automatically connects to the nearest parent `AisInstantSearch` context and provides access to the current search results.
@@ -439,18 +434,18 @@ Let's create the project structure step by step. After each step, we'll show you
     <script setup lang="ts">
     import type { Book } from "../types/Book";
     import { ref } from "vue";
-    
+
     const props = defineProps<{
       book: Book;
     }>();
-    
+
     const imageError = ref(false);
-    
+
     const handleImageError = () => {
       imageError.value = true;
     };
     </script>
-    
+
     <template>
       <div class="book-card">
         <div class="book-image-container">
@@ -481,29 +476,28 @@ Let's create the project structure step by step. After each step, we'll show you
         </div>
       </div>
     </template>
-    
     ```
 
-11. Finally, update your `app.vue` to use these components:
+11. Finally, update your `app/app.vue` to use these components:
 
     ```vue
     <script setup lang="ts">
     import { AisInstantSearch } from "vue-instantsearch/vue3/es";
-    import { createTypesenseAdapter } from "./utils/instantSearchAdapter";
-    import Heading from "./components/Heading.vue";
-    import SearchBar from "./components/SearchBar.vue";
-    import BookList from "./components/BookList.vue";
-    
+    import { createTypesenseAdapter } from "../utils/instantSearchAdapter";
+    import Heading from "../components/Heading.vue";
+    import SearchBar from "../components/SearchBar.vue";
+    import BookList from "../components/BookList.vue";
+
     const config = useRuntimeConfig();
     const typesenseConfig = config.public.typesense;
-    
+
     const typesenseAdapter = createTypesenseAdapter({
       apiKey: typesenseConfig.apiKey,
       host: typesenseConfig.host,
       port: typesenseConfig.port,
       protocol: typesenseConfig.protocol,
     });
-    
+
     useHead({
       title: "Nuxt.js Search Bar",
       meta: [
@@ -521,7 +515,7 @@ Let's create the project structure step by step. After each step, we'll show you
       ],
     });
     </script>
-    
+
     <template>
       <div class="app-container">
         <div class="app-content">
@@ -529,33 +523,13 @@ Let's create the project structure step by step. After each step, we'll show you
             :search-client="typesenseAdapter.searchClient"
             :index-name="typesenseConfig.index"
           >
+            <Heading />
             <SearchBar />
             <BookList />
           </AisInstantSearch>
         </div>
       </div>
     </template>
-    
-    <style>
-    * {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-      -webkit-font-smoothing: antialiased;
-      -moz-osx-font-smoothing: grayscale;
-    }
-    </style>
-    
-    <style scoped>
-    .app-container {
-      min-height: 100vh;
-      background-color: #f9fafb;
-      padding: 2rem 1rem;
-    }
-    
-    .app-content {
-      max-width: 80rem;
-      margin: 0 auto;
-    }
-    </style>
     ```
 
     This is the main app component that brings together all the required components. Notice that our `SearchBar` and `BookList` components are direct descendants of the `AisInstantSearch` component so that they have access to the InstantSearch context. We pass the `typesenseAdapter` that we created in the utils directory as the `searchClient` to the `AisInstantSearch` component.
@@ -578,11 +552,11 @@ Let's create the project structure step by step. After each step, we'll show you
 
 13. Run the application:
 
-   ```bash
-   npm run dev
-   ```
+    ```bash
+    npm run dev
+    ```
 
-   This will start the development server and open your default browser to [http://localhost:3000](http://localhost:3000). You should see the search interface with the book search results.
+    This will start the development server. Open [http://localhost:3000](http://localhost:3000) in your browser and you should see the search interface with the book search results.
 
 You've successfully built a search interface with Nuxt.js and Typesense!
 
@@ -600,7 +574,7 @@ Here's the complete source code for this project on GitHub:
 
 ## Related Examples
 
-Here's another related example that shows you how to build a search bar in a Next.JS application:
+Here's another related example that shows you how to build a search bar in a Nuxt.js application:
 
 [Guitar Chords Search with Nuxt.js](https://github.com/typesense/showcase-guitar-chords-search-nuxt-js)
 

@@ -25,7 +25,7 @@ What sets Typesense apart:
 
 This guide will use [Qwik](https://qwik.dev/), a resumable framework for building instant-loading web applications.
 
-Please ensure you have [Node.js](https://nodejs.org/en) and [Docker](https://docs.docker.com/get-docker/) installed on your machine before proceeding. You will need it to run a typesense server locally and load it with some data. This will be used as a backend for this project.
+Please ensure you have [Node.js](https://nodejs.org/en) (version 22.19.0 or later on Node.js 22, or Node.js 24 and later) and [Docker](https://docs.docker.com/get-docker/) installed on your machine before proceeding. You will need it to run a typesense server locally and load it with some data. This will be used as a backend for this project.
 
 This guide will use a Linux environment, but you can adapt the commands to your operating system.
 
@@ -46,12 +46,12 @@ Once Docker is installed, you can run a Typesense container in the background us
 
   ```bash
   export TYPESENSE_API_KEY=xyz
-    docker run -p 8108:8108 \
-      -v"$(pwd)"/typesense-data:/data typesense/typesense:{{ $site.themeConfig.typesenseLatestVersion }} \
-      --data-dir /data \
-      --api-key=$TYPESENSE_API_KEY \
-      --enable-cors \
-      -d
+  docker run -d -p 8108:8108 \
+    -v "$(pwd)"/typesense-data:/data \
+    typesense/typesense:{{ $site.themeConfig.typesenseLatestVersion }} \
+    --data-dir /data \
+    --api-key=$TYPESENSE_API_KEY \
+    --enable-cors
   ```
 
     </template>
@@ -67,7 +67,7 @@ Once Docker is installed, you can run a Typesense container in the background us
 
   ```shell
   CONTAINER ID   IMAGE                      COMMAND                  CREATED       STATUS       PORTS                                         NAMES
-  82dd6bdfaf66   typesense/typesense:latest   "/opt/typesense-serv…"   1 min ago   Up 1 minutes   0.0.0.0:8108->8108/tcp, [::]:8108->8108/tcp   nostalgic_babbage
+  82dd6bdfaf66   typesense/typesense:{{ $site.themeConfig.typesenseLatestVersion }}     "/opt/typesense-serv…"   1 min ago   Up 1 minutes   0.0.0.0:8108->8108/tcp, [::]:8108->8108/tcp   nostalgic_babbage
   ```
 
 - That's it! You are now ready to create collections and load data into your Typesense server.
@@ -119,7 +119,7 @@ Now that the collection is set up, we can load the sample dataset.
     gunzip books.jsonl.gz
     ```
 
-3. Load the dataset in to Typesense:
+3. Load the dataset into Typesense:
 
     ```shell
     curl "http://localhost:8108/collections/books/documents/import" \
@@ -137,27 +137,23 @@ Now you're ready to actually build the application.
 Create a new Qwik project using this command:
 
 ```shell
-npm create qwik@latest
+npm create qwik@1.20.5 empty typesense-qwik-search
 ```
 
-When prompted, choose the following options:
-
-- Project name: `typesense-qwik-search`
-- Starter: `Empty App`
-- Install dependencies: `Yes`
+This creates a project from Qwik's `Empty App` starter in the `typesense-qwik-search` folder.
 
 Once your project scaffolding is ready, navigate to the project directory and install the required dependencies:
 
 ```shell
 cd typesense-qwik-search
-npm i typesense typesense-instantsearch-adapter instantsearch.js instantsearch.css
+npm i typesense-instantsearch-adapter@2.9.0 instantsearch.js@4.125.0 instantsearch.css@8.27.0
+npm i -D @builder.io/qwik@1.20.5 @builder.io/qwik-city@1.20.5
 ```
+
+The second command pins Qwik and Qwik City to the versions this guide was tested with.
 
 Let's go over these dependencies one by one:
 
-- **typesense**
-  - Official JavaScript client for Typesense.
-  - It isn't required for the UI, but it is needed if you want to interact with the Typesense server from server-side code.
 - **instantsearch.js**
   - A vanilla JavaScript library from Algolia that provides widgets for building search interfaces.
   - Offers components like searchBox, hits and others that make displaying search results easy.
@@ -167,6 +163,7 @@ Let's go over these dependencies one by one:
   - This is the key library that acts as a bridge between `instantsearch.js` and our self-hosted Typesense server.
   - This implements the `InstantSearch.js` adapter that the library expects.
   - Translates the `InstantSearch.js` queries to Typesense API calls.
+  - Installs the official Typesense JavaScript client, `typesense`, as its own dependency.
 - **instantsearch.css**
   - Pre-built CSS themes for InstantSearch widgets.
   - We'll use the Satellite theme for a clean, modern look.
@@ -180,10 +177,6 @@ Let's create the project structure step by step. After each step, we'll show you
     ```plaintext
     typesense-qwik-search/
     ├── node_modules/
-    ├── public/
-    │   ├── favicon.svg
-    │   ├── manifest.json
-    │   └── robots.txt
     ├── src/
     │   ├── components/
     │   │   └── router-head/
@@ -194,7 +187,7 @@ Let's create the project structure step by step. After each step, we'll show you
     │   ├── entry.ssr.tsx
     │   ├── global.css
     │   └── root.tsx
-    ├── .gitignore
+    ├── package-lock.json
     ├── package.json
     ├── tsconfig.json
     └── vite.config.ts
@@ -209,6 +202,7 @@ Let's create the project structure step by step. After each step, we'll show you
     Add this to `.env`:
 
     ```bash
+    # Typesense Configuration
     PUBLIC_TYPESENSE_API_KEY=xyz
     PUBLIC_TYPESENSE_HOST=localhost
     PUBLIC_TYPESENSE_PORT=8108
@@ -240,7 +234,7 @@ Let's create the project structure step by step. After each step, we'll show you
     │   ├── global.css
     │   └── root.tsx
     ├── .env
-    ├── .gitignore
+    ├── package-lock.json
     ├── package.json
     ├── tsconfig.json
     └── vite.config.ts
@@ -322,8 +316,9 @@ Let's create the project structure step by step. After each step, we'll show you
     ```bash
     touch src/components/BookCard.tsx
     touch src/components/BookList.tsx
-    touch src/components/Heading.tsx
     ```
+
+    Copy [`Heading.tsx`](https://github.com/typesense/code-samples/blob/master/typesense-qwik-js-search/src/components/Heading.tsx) and [`icons.tsx`](https://github.com/typesense/code-samples/blob/master/typesense-qwik-js-search/src/components/icons.tsx) into `src/components/`. `Heading` imports the logos from `icons.tsx`.
 
     Your project structure should now look like this:
 
@@ -334,7 +329,8 @@ Let's create the project structure step by step. After each step, we'll show you
     │   │   ├── router-head/
     │   │   ├── BookCard.tsx
     │   │   ├── BookList.tsx
-    │   │   └── Heading.tsx
+    │   │   ├── Heading.tsx
+    │   │   └── icons.tsx
     │   ├── routes/
     │   │   └── index.tsx
     │   ├── types/
@@ -347,13 +343,17 @@ Let's create the project structure step by step. After each step, we'll show you
     │   ├── global.css
     │   └── root.tsx
     ├── .env
-    ├── .gitignore
+    ├── package-lock.json
     ├── package.json
     ├── tsconfig.json
     └── vite.config.ts
     ```
 
 7. Let's create the `BookCard` component. Add this to `src/components/BookCard.tsx`:
+
+    :::tip Note
+    This walkthrough focuses on the search functionality. For styling, you can grab the complete CSS from the [source code](https://github.com/typesense/code-samples/tree/master/typesense-qwik-js-search).
+    :::
 
     ```typescript
     import { component$, useSignal } from "@builder.io/qwik";
@@ -374,7 +374,7 @@ Let's create the project structure step by step. After each step, we'll show you
       } = book;
 
       const imageError = useSignal(false);
-      const hasRating = typeof average_rating === 'number' && average_rating > 0;
+      const hasRating = typeof average_rating === "number" && average_rating > 0;
       const starCount = hasRating ? Math.round(average_rating) : 0;
 
       return (
@@ -397,8 +397,8 @@ Let's create the project structure step by step. After each step, we'll show you
               </div>
             )}
           </div>
-          <div class="flex-1 flex flex-col">
-            <h3 class="text-xl font-semibold text-gray-900 mb-2 line-clamp-2">
+          <div class="flex-1 min-w-0 flex flex-col">
+            <h3 class="text-xl font-semibold text-gray-900 mb-2 line-clamp-2 wrap-anywhere">
               {title}
             </h3>
             <p class="text-gray-600 mb-1 text-sm">
@@ -409,16 +409,18 @@ Let's create the project structure step by step. After each step, we'll show you
                 Published: {publication_year}
               </p>
             )}
-            <div class="mt-auto pt-2 flex items-center">
+            <div class="mt-auto pt-2 flex flex-col items-start gap-1">
               {hasRating ? (
                 <>
                   <div class="text-amber-500 text-lg leading-none">
                     {"★".repeat(starCount)}
                     {"☆".repeat(5 - starCount)}
                   </div>
-                  <span class="ml-2 text-xs text-gray-600">
-                    {typeof average_rating === 'number' ? average_rating.toFixed(1) : '0.0'}{" "}
-                    {typeof ratings_count === 'number' &&
+                  <span class="text-xs text-gray-600">
+                    {typeof average_rating === "number"
+                      ? average_rating.toFixed(1)
+                      : "0.0"}{" "}
+                    {typeof ratings_count === "number" &&
                       `(${ratings_count.toLocaleString()} ratings)`}
                   </span>
                 </>
@@ -473,63 +475,12 @@ Let's create the project structure step by step. After each step, we'll show you
 
     This component renders a grid of book cards and handles empty states based on whether a search has been performed.
 
-9. Create the `Heading` component in `src/components/Heading.tsx`:
-
-    ```typescript
-    import { component$ } from "@builder.io/qwik";
-
-    export const Heading = component$(() => {
-      return (
-        <>
-          <div class="heading-wrapper">
-            <h1>Qwik Search Bar</h1>
-            <div>
-              powered by{" "}
-              <a
-                href="https://typesense.org/"
-                target="_blank"
-                rel="noopener noreferrer"
-                id="typesense"
-              >
-                type<b>sense</b>|
-              </a>{" "}
-              & Qwik
-            </div>
-          </div>
-          <a
-            href="https://github.com/typesense/code-samples/tree/master/typesense-qwik-js-search"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="fixed top-8 right-8 text-gray-700 hover:text-black transition-colors duration-200"
-            title="Github repo"
-          >
-            <svg
-              stroke="currentColor"
-              fill="currentColor"
-              stroke-width="0"
-              viewBox="0 0 496 512"
-              height="1.75em"
-              width="1.75em"
-              xmlns="http://www.w3.org/2000/svg"
-            >
-              <path d="M165.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6zm-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3zm44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9zM244.8 8C106.1 8 0 113.3 0 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C428.2 457.8 496 362.9 496 252 496 113.3 383.5 8 244.8 8zM97.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1zm-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7zm32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1zm-11.4-14.7c-1.6 1-1.6 3.6 0 5.9 1.6 2.3 4.3 3.3 5.6 2.3 1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2z"></path>
-            </svg>
-          </a>
-        </>
-      );
-    });
-    ```
-
-    :::tip Note
-    This walkthrough focuses on the search functionality. For styling, you can grab the complete CSS from the [source code](https://github.com/typesense/code-samples/tree/master/typesense-qwik-js-search).
-    :::
-
-10. Finally, update your `src/routes/index.tsx` to integrate InstantSearch:
+9. Finally, update your `src/routes/index.tsx` to integrate InstantSearch:
 
     ```typescript
     import { component$, useSignal, useVisibleTask$ } from "@builder.io/qwik";
     import type { DocumentHead } from "@builder.io/qwik-city";
-    import { Heading } from "~/components/Heading";
+    import Heading from "~/components/Heading";
     import { BookList } from "~/components/BookList";
     import type { Book } from "~/types/Book";
     import instantsearch from "instantsearch.js";
@@ -545,7 +496,7 @@ Let's create the project structure step by step. After each step, we'll show you
       // eslint-disable-next-line qwik/no-use-visible-task
       useVisibleTask$(({ cleanup, track }) => {
         track(() => containerRef.value);
-        
+
         if (!containerRef.value || searchInitialized.value) return;
 
         try {
@@ -578,20 +529,20 @@ Let's create the project structure step by step. After each step, we'll show you
               },
               transformItems(items) {
                 if (!isMounted) return items;
-                
+
                 const typedItems = items.map((item: any) => {
                   const book: Book = {
                     id: String(item.id || item.objectID || Math.random()),
-                    title: String(item.title || 'Untitled'),
+                    title: String(item.title || "Untitled"),
                     authors: Array.isArray(item.authors) ? item.authors : [],
                     publication_year: Number(item.publication_year) || 0,
                     average_rating: Number(item.average_rating) || 0,
-                    image_url: String(item.image_url || ''),
+                    image_url: String(item.image_url || ""),
                     ratings_count: Number(item.ratings_count) || 0,
                   };
                   return book;
                 });
-                
+
                 books.value = typedItems;
                 isSearching.value = true;
                 return items;
@@ -608,12 +559,12 @@ Let's create the project structure step by step. After each step, we'll show you
             searchInitialized.value = false;
           });
         } catch (error) {
-          console.error('Failed to initialize InstantSearch:', error);
+          console.error("Failed to initialize InstantSearch:", error);
         }
       });
 
       return (
-        <div class="min-h-screen bg-gray-50 py-8 px-4" ref={containerRef}>
+        <div class="min-h-screen bg-gray-50 py-8 px-4 overflow-x-clip" ref={containerRef}>
           <div class="max-w-7xl mx-auto">
             <Heading />
             <div class="max-w-3xl mx-auto mb-8">
@@ -644,13 +595,13 @@ Let's create the project structure step by step. After each step, we'll show you
     - **InstantSearch Integration**: We initialize InstantSearch widgets (searchBox, hits) and mount them to DOM containers. The `transformItems` callback updates Qwik signals with search results.
     - **Memory Management**: The `isMounted` flag prevents state updates after component unmount, and the cleanup function properly disposes of the InstantSearch instance.
 
-11. Run the application:
+10. Run the application:
 
-     ```bash
-     npm run dev
-     ```
+    ```bash
+    npm run dev
+    ```
 
-   This will start the development server and open your default browser to [http://localhost:5173](http://localhost:5173). You should see the search interface with the book search results.
+    This will start the development server. Open [http://localhost:5173](http://localhost:5173) in your browser and you should see the search interface with the book search results.
 
 You've successfully built a search interface with Qwik and Typesense!
 
