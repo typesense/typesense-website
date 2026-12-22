@@ -10,9 +10,11 @@ By the end of this guide, you'll have:
 
 - A full CRUD API for a sample books dataset, backed by PostgreSQL
 - Automatic database-to-Typesense sync (both real-time and periodic)
-- Paginated sync that safely handles millions of records without memory issues
+- Paginated sync that indexes a page of books at a time
 - A scheduled background sync using Spring's `@Scheduled` annotation
 - A search endpoint that proxies queries through your backend, to Typesense
+
+If you already use Spring Boot, you can jump to [how we index and search books](#step-9-set-up-automatic-collection-creation-and-typesense-sync) or [try the API](#testing-the-api). If you're building along, expand each file to copy its complete contents.
 
 ## What is Typesense?
 
@@ -42,28 +44,13 @@ Also, features like the [Search Delivery Network](/guide/typesense-cloud/search-
 
 ## Architecture Overview
 
-Before writing code, let's understand how the pieces fit together:
+**PostgreSQL** is the source of truth. All writes go there first. **Typesense** is the search index. When you call `GET /search`, Spring Boot queries Typesense directly.
 
-```text
-┌─────────────┐     CRUD      ┌─────────────────┐
-│   Frontend  │ ────────────▶ │  Spring Boot    │
-│             │ ◀──────────── │  API (Java)     │
-└─────────────┘    Search     └──────┬──────────┘
-                                     │
-                          ┌──────────┴──────────┐
-                          │                     │
-                    ┌─────▼─────┐        ┌──────▼──────┐
-                    │ PostgreSQL│        │  Typesense  │
-                    │ (source   │        │  (search    │
-                    │  of truth)│        │   index)    │
-                    └─────┬─────┘        └──────▲──────┘
-                          │                     │
-                          └─────────────────────┘
-                              @Scheduled Sync
-                              (every 60 seconds)
-```
+Let's say you add *The Go Programming Language* using `POST /books`. PostgreSQL assigns it ID `1`. Spring Boot queues a write to Typesense with the document ID `book_1` and returns the saved book without waiting for indexing to finish.
 
-**PostgreSQL** is the source of truth. All writes go there first. **Typesense** is the search index, kept in sync automatically via a `@Scheduled` task that runs every 60 seconds. This pattern gives you durable relational storage alongside sub-millisecond full-text search.
+![Spring Boot saves a book in PostgreSQL, upserts book_1 in Typesense and retries a missed write during the next scheduled sync.](~@images/spring-boot-search-api/book-sync.svg)
+
+Now suppose you update the book's rating count while Typesense is down. The new count is in PostgreSQL, but search results can still show the old count when Typesense comes back up. Every 60 seconds, Spring Boot checks for changes and sends the updated book with the same ID. If you deleted the book instead, it uses `deleted_at` to find the row and removes `book_1` from Typesense.
 
 ## Prerequisites
 
@@ -110,7 +97,9 @@ You can also set up a managed Typesense cluster on [Typesense Cloud](https://clo
 
 ## Step 2: Initialize your Spring Boot project
 
-Create a folder named `typesense-springboot-full-text-search` and add this `pom.xml` to the project root:
+Create a folder named `typesense-springboot-full-text-search` and add `pom.xml` to the project root. We'll use Java 17 and Spring Boot 4.0.5.
+
+::: details View pom.xml
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
@@ -242,6 +231,8 @@ Create a folder named `typesense-springboot-full-text-search` and add this `pom.
 </project>
 ```
 
+:::
+
 What each dependency does:
 
 - [**spring-boot-starter-data-jpa**](https://spring.io/projects/spring-data-jpa) - JPA/Hibernate ORM with automatic repository generation
@@ -355,6 +346,8 @@ TYPESENSE_SYNC_ENABLE_SOFT_DELETE=true
 
 Add this to `config/TypesenseConfig.java`:
 
+::: details View TypesenseConfig.java
+
 ```java
 package org.typesense.full_text_search.config;
 
@@ -398,6 +391,8 @@ public class TypesenseConfig {
 }
 ```
 
+:::
+
 The `@Bean` annotation registers the Typesense `Client` in Spring's dependency injection container. Any class that needs the client simply declares it as a constructor parameter, and Spring injects the singleton automatically.
 
 Note the fully qualified `org.typesense.api.Configuration` - this avoids a name clash with Spring's own `@Configuration` annotation.
@@ -405,6 +400,8 @@ Note the fully qualified `org.typesense.api.Configuration` - this avoids a name 
 ## Step 6: Define the Book model
 
 Add this to `model/Book.java`:
+
+::: details View Book.java
 
 ```java
 package org.typesense.full_text_search.model;
@@ -486,6 +483,8 @@ public class Book {
 }
 ```
 
+:::
+
 Key design choices:
 
 - **`authors` as `List<String>`** with `@JdbcTypeCode(SqlTypes.JSON)` stores the list as a JSONB array in PostgreSQL and maps cleanly to Typesense's `string[]` field type.
@@ -497,6 +496,8 @@ Key design choices:
 ## Step 7: Set up the repository layer with pagination
 
 Add this to `repository/BookRepository.java`. Spring Data JPA generates the implementation automatically from the method names:
+
+::: details View BookRepository.java
 
 ```java
 package org.typesense.full_text_search.repository;
@@ -523,6 +524,8 @@ public interface BookRepository extends JpaRepository<Book, Long> {
 }
 ```
 
+:::
+
 `findByUpdatedAtAfterOrderByUpdatedAtAscIdAsc` is a Spring Data JPA derived query. Spring parses the method name and generates the SQL automatically. The `Pageable` parameter adds `LIMIT` and `OFFSET` for memory-efficient pagination.
 
 `findDeletedBooksSince` uses a native query because it needs to bypass the `@SQLRestriction("deleted_at IS NULL")` filter to see soft-deleted rows.
@@ -530,6 +533,8 @@ public interface BookRepository extends JpaRepository<Book, Long> {
 ## Step 8: Build the service layer
 
 Add this to `service/BookService.java`:
+
+::: details View BookService.java
 
 ```java
 package org.typesense.full_text_search.service;
@@ -599,19 +604,60 @@ public class BookService {
 }
 ```
 
+:::
+
 The `Sort.by("id").ascending()` in `findAll` is essential for consistent pagination. Without a stable sort order, the database can return rows in a different order between queries, causing records to be silently skipped or duplicated across pages.
 
 `@Transactional(readOnly = true)` on read methods lets Hibernate skip dirty-checking and flushing, improving performance on read-heavy workloads.
 
 ## Step 9: Set up automatic collection creation and Typesense sync
 
-Add this to `service/TypesenseService.java`.
+Create `service/TypesenseService.java`. We'll walk through a few excerpts first. You can copy the complete file at the end of this step.
 
 This file implements three key responsibilities: Typesense collection management, search, and the sync logic that keeps Typesense in sync with PostgreSQL.
 
 **Paginated incremental sync** - On every run, `syncBooksToTypesense` only fetches records whose `updated_at` timestamp is newer than `lastSyncTime`. For a table with 1 million books where only 50 changed in the last 60 seconds, only those 50 are fetched and sent to Typesense. Records are processed in pages to keep memory usage flat.
 
-**Thread-safe state** - `AtomicReference<Instant>` and `AtomicBoolean` provide lock-free thread safety for sync state shared between the scheduled task and HTTP request threads.
+**Thread-safe state** - `AtomicReference<Instant>` and `AtomicBoolean` let the scheduled task and HTTP request threads read and update the timestamp and worker status safely. They don't prevent two syncs from running at the same time.
+
+### Which fields do we index?
+
+A book can have multiple authors, so we use a string array for `authors`. We also want to show how many matching books each author wrote. Marking the field as a facet lets us ask for those counts when we search.
+
+```java
+new Field().name("authors").type(FieldTypes.STRING_ARRAY).facet(true)
+```
+
+We use `ratings_count` as the collection's `default_sorting_field`. When two books match the query equally well, the one with more ratings comes first. For example, a book with 8,500 ratings can rank above one with 10 ratings even if the second book has a higher average rating.
+
+### Why use an upsert?
+
+The same book can reach Typesense twice. The first write comes from the API, and the scheduled sync can pick up the same row a few seconds later. A second `CREATE` with the same ID would fail. An `UPSERT` creates the document if it's missing or replaces it if it already exists. That's why we send the complete book even when only the rating count changed.
+
+```java
+String jsonl = booksToJsonl(books.getContent());
+ImportDocumentsParameters importParams = new ImportDocumentsParameters();
+importParams.action(IndexAction.UPSERT);
+
+String response = client.collections(collectionName).documents().import_(jsonl, importParams);
+```
+
+The import endpoint returns one result per document. If 999 books succeed and one fails, we keep the previous `lastSyncTime`. The next run can safely resend the 999 books with the same IDs. If the failure is a field type mismatch, you'll need to correct the data before the batch can succeed.
+
+### How does the search query work?
+
+```java
+SearchParameters params = new SearchParameters()
+        .q(query)
+        .queryBy("title,authors")
+        .queryByWeights("2,1")
+        .facetBy("authors,publication_year,average_rating");
+return client.collections(collectionName).documents().search(params);
+```
+
+We search the title and authors. The weights `2,1` give a title match more weight than an equally good author match. `facetBy` asks for counts by author, publication year and average rating across the matching books. See the <RouterLink :to="`/${$site.themeConfig.typesenseLatestVersion}/api/search.html#search-parameters`">full list of search parameters</RouterLink> for more options.
+
+::: details View TypesenseService.java
 
 ```java
 package org.typesense.full_text_search.service;
@@ -863,13 +909,13 @@ public class TypesenseService {
 }
 ```
 
-- The `UPSERT` action makes sync idempotent - running it twice on the same data produces the same result with no duplicates.
-- `@Async("typesenseAsyncExecutor")` runs the real-time sync methods on a separate thread pool so the HTTP response returns immediately without waiting for the Typesense call.
-- `queryByWeights("2,1")` tells Typesense to weight `title` matches twice as heavily as `author` matches. `facetBy` returns aggregated counts per author, year, and rating that your frontend can use to render filter sidebars. See the <RouterLink :to="`/${$site.themeConfig.typesenseLatestVersion}/api/search.html#search-parameters`">full list of search parameters</RouterLink> for more options.
+:::
 
 ## Step 10: Configure the async thread pool
 
 Add this to `config/AsyncConfig.java`:
+
+::: details View AsyncConfig.java
 
 ```java
 package org.typesense.full_text_search.config;
@@ -896,15 +942,25 @@ public class AsyncConfig {
 }
 ```
 
+:::
+
 This creates a dedicated thread pool for Typesense async operations. `corePoolSize=2` means two threads are always ready, `maxPoolSize=4` allows burst capacity, and `queueCapacity=100` buffers requests when all threads are busy.
 
 ## Step 11: Add the scheduled sync worker
 
-Add this to `scheduler/TypesenseSyncScheduler.java`.
-
 Think of `TypesenseSyncScheduler` as a background job that wakes up every 60 seconds, syncs any changed books to Typesense, then goes back to sleep. Spring's `@Scheduled` annotation handles the timing, no manual thread management needed.
 
 The scheduler stores `lastSyncTime` in memory. On startup, it syncs from `Instant.EPOCH` to pick up changes made while the app was offline. This reindexes active books and removes soft-deleted books from Typesense.
+
+In `scheduler/TypesenseSyncScheduler.java`, notice where we save the new timestamp. Both calls have to succeed before we advance it.
+
+```java
+Instant newSyncTime = typesenseService.syncBooksToTypesense(lastSyncTime);
+typesenseService.syncSoftDeletesToTypesense(lastSyncTime);
+typesenseService.setLastSyncTime(newSyncTime);
+```
+
+::: details View TypesenseSyncScheduler.java
 
 ```java
 package org.typesense.full_text_search.scheduler;
@@ -973,6 +1029,8 @@ public class TypesenseSyncScheduler {
 }
 ```
 
+:::
+
 The error handling on the periodic sync is intentional: **only update `lastSyncTime` on success**. If a sync run fails partway through (e.g. Typesense is temporarily down), keeping the old timestamp means the next run retries all records from the same checkpoint. Updating it on failure would silently skip those records.
 
 `@EventListener(ApplicationReadyEvent.class)` runs the initial sync after the entire Spring context is initialized. This guarantees the database connection, JPA repositories, and Typesense client are all ready.
@@ -981,7 +1039,16 @@ The `initialSyncDone` guard prevents `@Scheduled` from firing before the initial
 
 ## Step 12: Build the CRUD API with real-time sync
 
-Add this to `controller/BookController.java`. Each write syncs to Typesense **asynchronously** via `@Async` so the HTTP response returns immediately:
+In `controller/BookController.java`, we save the book in PostgreSQL before we queue the write to Typesense.
+
+```java
+Book saved = bookService.save(book);
+typesenseService.syncBookAsync(saved);
+```
+
+The `@Async("typesenseAsyncExecutor")` annotation on `syncBookAsync` runs the Typesense call on the thread pool we configured in Step 10.
+
+::: details View BookController.java
 
 ```java
 package org.typesense.full_text_search.controller;
@@ -1088,11 +1155,15 @@ public class BookController {
 }
 ```
 
+:::
+
 The update handler uses partial updates, i.e., only non-null fields from the request body are applied to the existing entity. This lets clients send `{"title": "New Title"}` without overwriting all other fields with null.
 
 ## Step 13: Build the search and sync routes
 
 Add this to `controller/SearchController.java`:
+
+::: details View SearchController.java
 
 ```java
 package org.typesense.full_text_search.controller;
@@ -1139,7 +1210,11 @@ public class SearchController {
 }
 ```
 
+:::
+
 And `controller/SyncController.java`:
+
+::: details View SyncController.java
 
 ```java
 package org.typesense.full_text_search.controller;
@@ -1197,9 +1272,13 @@ public class SyncController {
 }
 ```
 
+:::
+
 The Typesense API key never appears in the response, it stays safely on the server.
 
 For the `/ping` health check, add this to `controller/HealthController.java`:
+
+::: details View HealthController.java
 
 ```java
 package org.typesense.full_text_search.controller;
@@ -1220,9 +1299,13 @@ public class HealthController {
 }
 ```
 
+:::
+
 ## Step 14: Wire everything together
 
 Add this to `config/DatabaseInitializer.java` to create the database if needed:
+
+::: details View DatabaseInitializer.java
 
 ```java
 package org.typesense.full_text_search.config;
@@ -1271,7 +1354,11 @@ public class DatabaseInitializer {
 }
 ```
 
+:::
+
 Add this to `config/WebConfig.java` to allow cross-origin requests from your frontend:
+
+::: details View WebConfig.java
 
 ```java
 package org.typesense.full_text_search.config;
@@ -1294,7 +1381,11 @@ public class WebConfig implements WebMvcConfigurer {
 }
 ```
 
+:::
+
 Then add this to `FullTextSearchApplication.java`:
+
+::: details View FullTextSearchApplication.java
 
 ```java
 package org.typesense.full_text_search;
@@ -1323,6 +1414,8 @@ public class FullTextSearchApplication {
 
 }
 ```
+
+:::
 
 - `@EnableScheduling` activates Spring's task scheduling infrastructure so that `@Scheduled` methods are executed.
 - `@EnableAsync` enables Spring's async method execution so that `@Async` methods run on the configured thread pool.
@@ -1379,6 +1472,22 @@ curl "http://localhost:4000/search?q=go+programming"
 curl "http://localhost:4000/search?q=kernighen"   # typo - still finds Kernighan
 ```
 
+Both searches should return *The Go Programming Language*. Notice that `kernighen` matches Brian Kernighan even with the typo. In `facet_counts`, look for `authors`. Alan Donovan and Brian Kernighan each have a count of `1` because they co-authored the same book.
+
+If you search immediately after creating the book, you might get zero results while the async write is still in progress. Try the search again once you see `Synced book to Typesense` in the server logs.
+
+**Update the book** using the ID returned by `POST /books`. If the ID was `1`, run the following commands.
+
+```bash
+curl -X PUT http://localhost:4000/books/1 \
+  -H "Content-Type: application/json" \
+  -d '{"ratingsCount": 8501}'
+
+curl "http://localhost:4000/search?q=go+programming"
+```
+
+Once the async write finishes, you should still see one match. Look for `"id": "book_1"` and `"ratings_count": 8501` in `results[0].document`.
+
 **Trigger a manual sync** (useful after bulk database changes):
 
 ```bash
@@ -1429,13 +1538,25 @@ The three sync strategies complement each other:
 
 | Strategy | When | Latency | Use case |
 | --- | --- | --- | --- |
-| Real-time (`@Async`) | On each CRUD write | < 100ms | Individual creates, updates, deletes |
-| Periodic (`@Scheduled`) | Every 60 seconds | Up to 60s | Catch-up for any missed real-time syncs |
+| Real-time (`@Async`) | On each CRUD write | Depends on queue and indexing time | Individual creates, updates, deletes |
+| Periodic (`@Scheduled`) | 60 seconds after the previous run finishes | Depends on sync duration and retries | Catch-up for any missed real-time syncs |
 | Manual (`POST /sync`) | On demand | Depends on volume | After bulk DB imports, after outages |
 
 The periodic sync is the safety net. Even if the real-time async call fails (e.g. Network Issues), the periodic sync picks up changes by comparing `updated_at` for inserts and updates, and `deleted_at` for soft deletes, against `lastSyncTime`.
 
 ## Production Considerations
+
+### Restarting the app
+
+The app keeps `lastSyncTime` in memory. With a large catalog, rereading every book on each restart can take a while. To resume where you left off, store the last successful sync time in PostgreSQL. If you recreate the Typesense collection, run a full sync to populate it.
+
+### Running multiple instances
+
+Each Spring Boot instance runs its own `@Scheduled` task. If you run three instances, all three can read and index the same rows. Run the scheduled sync on one worker or use a shared lock. If you expose `POST /sync`, have it acquire the same lock before it starts a sync.
+
+### Handling concurrent writes
+
+Two async updates to the same book can finish out of order. An older version can overwrite a newer one, even with `UPSERT`. If write order matters, you can use a queue that processes updates in order within each partition. Use the book ID as the partition key.
 
 ### Restrict CORS origins
 

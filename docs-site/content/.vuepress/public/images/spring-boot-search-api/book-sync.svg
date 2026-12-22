@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 424" role="img" aria-labelledby="title desc">
+  <title id="title">How a book reaches Typesense</title>
+  <desc id="desc">Spring Boot saves a book in PostgreSQL and queues an asynchronous upsert. If that write fails, the scheduled task reads changed rows and retries the upsert with the same document ID.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#385774"/>
+    </marker>
+  </defs>
+  <rect width="720" height="424" rx="14" fill="#f6f8fb"/>
+  <rect x="14" y="231" width="692" height="179" rx="10" fill="#e7f4ef"/>
+  <g stroke="#9cacbf" stroke-dasharray="4 5" stroke-width="1.5">
+    <path d="M105 62V215M360 62V215M615 62V215M105 281V389M360 281V389M615 281V389"/>
+  </g>
+  <g font-family="system-ui, sans-serif" text-anchor="middle" fill="#182e47">
+    <g font-size="18" font-weight="650">
+      <rect x="21" y="18" width="168" height="44" rx="8" fill="#dce9fa"/>
+      <text x="105" y="46">PostgreSQL</text>
+      <rect x="276" y="18" width="168" height="44" rx="8" fill="#dfe6ee"/>
+      <text x="360" y="46">Spring Boot</text>
+      <rect x="531" y="18" width="168" height="44" rx="8" fill="#fce0d6"/>
+      <text x="615" y="46">Typesense</text>
+    </g>
+    <g fill="none" stroke="#385774" stroke-width="2" marker-end="url(#arrow)">
+      <path d="M360 105H106"/>
+      <path d="M105 151H359" stroke-dasharray="6 4"/>
+      <path d="M360 197H614"/>
+      <path d="M360 311H106"/>
+      <path d="M105 352H359" stroke-dasharray="6 4"/>
+      <path d="M360 390H614"/>
+    </g>
+    <g font-size="17">
+      <text x="232" y="95">Save the book</text>
+      <text x="232" y="141">Return row with ID 1</text>
+      <text x="488" y="187">Upsert book_1</text>
+      <text x="360" y="263" fill="#12634c" font-weight="650">If indexing fails, the next scheduled sync retries the write</text>
+      <text x="232" y="301">Read changed rows</text>
+      <text x="232" y="342">Return updated book</text>
+      <text x="488" y="380">Upsert book_1 again</text>
+    </g>
+  </g>
+</svg>
