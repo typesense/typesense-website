@@ -261,9 +261,10 @@ Let's create the project structure step by step. After each step, we'll show you
    touch src/components/BookSearch.tsx src/components/BookSearch.module.css
    touch src/components/BookList.tsx src/components/BookList.module.css
    touch src/components/BookCard.tsx src/components/BookCard.module.css
-   touch src/components/Heading.tsx src/components/Heading.module.css
-   touch src/components/icons.tsx
+   touch src/components/Heading.module.css
    ```
+
+   Copy [`Heading.tsx`](https://github.com/typesense/code-samples/blob/master/typesense-solid-js-search/src/components/Heading.tsx) and [`icons.tsx`](https://github.com/typesense/code-samples/blob/master/typesense-solid-js-search/src/components/icons.tsx) into `src/components/`. `Heading` imports the logos from `icons.tsx`.
 
    Your project structure should now look like this:
 
@@ -298,7 +299,7 @@ Let's create the project structure step by step. After each step, we'll show you
 5. Let's create the `BookSearch` component. Copy this code into `src/components/BookSearch.tsx`:
 
    :::tip Note
-   This walkthrough uses CSS Modules for styling. Since CSS is not the focus of this article, you can grab the complete stylesheets from the [source code](https://github.com/typesense/code-samples/tree/master/typesense-solid-js-search). The same goes for the `Heading` component, which only renders the page title and logos.
+   This walkthrough uses CSS Modules for styling. Since CSS is not the focus of this article, you can grab the complete stylesheets from the [source code](https://github.com/typesense/code-samples/tree/master/typesense-solid-js-search).
    :::
 
    ```typescript

@@ -298,8 +298,10 @@ Let's create the project structure step by step. After each step, we'll show you
     touch components/SearchBar.tsx components/Searchbar.module.css
     touch components/BookList.tsx components/BookList.module.css
     touch components/BookCard.tsx components/BookCard.module.css
-    touch components/Heading.tsx components/Heading.module.css components/icons.tsx
+    touch components/Heading.module.css
     ```
+
+    Copy [`Heading.tsx`](https://github.com/typesense/code-samples/blob/master/typesense-next-search-bar/components/Heading.tsx) and [`icons.tsx`](https://github.com/typesense/code-samples/blob/master/typesense-next-search-bar/components/icons.tsx) into `components/`. `Heading` imports the logos from `icons.tsx`.
 
     Your project structure should now look like this:
 
@@ -329,7 +331,7 @@ Let's create the project structure step by step. After each step, we'll show you
 7. Let's create the `SearchBar` component. Add this to `components/SearchBar.tsx`:
 
     :::tip Note
-    This walkthrough uses CSS Modules for styling. Since CSS is not the focus of this article, you can grab the complete stylesheets from the [source code](https://github.com/typesense/code-samples/tree/master/typesense-next-search-bar). The same goes for the `Heading` component, which only renders the page title and logos.
+    This walkthrough uses CSS Modules for styling. Since CSS is not the focus of this article, you can grab the complete stylesheets from the [source code](https://github.com/typesense/code-samples/tree/master/typesense-next-search-bar).
     :::
 
     ```typescript

@@ -316,9 +316,9 @@ Let's create the project structure step by step. After each step, we'll show you
     ```bash
     touch src/components/BookCard.tsx
     touch src/components/BookList.tsx
-    touch src/components/Heading.tsx
-    touch src/components/icons.tsx
     ```
+
+    Copy [`Heading.tsx`](https://github.com/typesense/code-samples/blob/master/typesense-qwik-js-search/src/components/Heading.tsx) and [`icons.tsx`](https://github.com/typesense/code-samples/blob/master/typesense-qwik-js-search/src/components/icons.tsx) into `src/components/`. `Heading` imports the logos from `icons.tsx`.
 
     Your project structure should now look like this:
 
@@ -352,7 +352,7 @@ Let's create the project structure step by step. After each step, we'll show you
 7. Let's create the `BookCard` component. Add this to `src/components/BookCard.tsx`:
 
     :::tip Note
-    This walkthrough focuses on the search functionality. For styling, you can grab the complete CSS from the [source code](https://github.com/typesense/code-samples/tree/master/typesense-qwik-js-search). The same goes for the `Heading` component, which only renders the page title and logos.
+    This walkthrough focuses on the search functionality. For styling, you can grab the complete CSS from the [source code](https://github.com/typesense/code-samples/tree/master/typesense-qwik-js-search).
     :::
 
     ```typescript
