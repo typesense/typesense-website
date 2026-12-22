@@ -942,9 +942,12 @@ response = client.multi_search.perform({'searches': [search_params]}, {})
 
 Finally, tie everything together in `app/main.py`. The excerpts above are already included in the file.
 
+If you see “Movie search failed” in the chat, check the terminal where you started Chainlit. We log the exception there to help you tell a missing collection from an API error.
+
 ::: details View app/main.py
 
 ```python
+import logging
 import os
 import sys
 
@@ -1071,6 +1074,7 @@ async def main(message: cl.Message):
         if not exact_title:
             hits, filter_by = await search_recommendations(user_query)
     except Exception:
+        logging.exception("Movie search failed")
         await cl.Message(content="❌ Movie search failed. Please try again.").send()
         return
 

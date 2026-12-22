@@ -505,7 +505,6 @@ package org.typesense.full_text_search.repository;
 import java.time.Instant;
 import java.util.List;
 
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -514,9 +513,10 @@ import org.typesense.full_text_search.model.Book;
 
 public interface BookRepository extends JpaRepository<Book, Long> {
 
-    Page<Book> findByUpdatedAtAfterOrderByUpdatedAtAscIdAsc(Instant since, Pageable pageable);
+    List<Book> findByIdGreaterThanOrderByIdAsc(Long lastId, Pageable pageable);
 
-    long countByUpdatedAtAfter(Instant since);
+    List<Book> findByUpdatedAtAfterAndIdGreaterThanOrderByIdAsc(
+            Instant since, Long lastId, Pageable pageable);
 
     @Query(value = "SELECT * FROM books WHERE deleted_at > :since",
             nativeQuery = true)
@@ -526,7 +526,7 @@ public interface BookRepository extends JpaRepository<Book, Long> {
 
 :::
 
-`findByUpdatedAtAfterOrderByUpdatedAtAscIdAsc` is a Spring Data JPA derived query. Spring parses the method name and generates the SQL automatically. The `Pageable` parameter adds `LIMIT` and `OFFSET` for memory-efficient pagination.
+`findByUpdatedAtAfterAndIdGreaterThanOrderByIdAsc` is a Spring Data JPA derived query. Spring parses the method name and generates the SQL automatically. If the first page ends at ID 1,000, we ask for IDs greater than 1,000. Editing a book on the first page won't shift another book past the start of the next page.
 
 `findDeletedBooksSince` uses a native query because it needs to bypass the `@SQLRestriction("deleted_at IS NULL")` filter to see soft-deleted rows.
 
@@ -587,14 +587,12 @@ public class BookService {
     }
 
     @Transactional(readOnly = true)
-    public Page<Book> findUpdatedSince(Instant since, int page, int pageSize) {
-        return bookRepository.findByUpdatedAtAfterOrderByUpdatedAtAscIdAsc(
-                since, PageRequest.of(page - 1, pageSize));
-    }
-
-    @Transactional(readOnly = true)
-    public long countUpdatedSince(Instant since) {
-        return bookRepository.countByUpdatedAtAfter(since);
+    public List<Book> findUpdatedSince(Instant since, long lastId, int pageSize) {
+        PageRequest page = PageRequest.of(0, pageSize);
+        if (Instant.EPOCH.equals(since)) {
+            return bookRepository.findByIdGreaterThanOrderByIdAsc(lastId, page);
+        }
+        return bookRepository.findByUpdatedAtAfterAndIdGreaterThanOrderByIdAsc(since, lastId, page);
     }
 
     @Transactional(readOnly = true)
@@ -616,9 +614,9 @@ Create `service/TypesenseService.java`. We'll walk through a few excerpts first.
 
 This file implements three key responsibilities: Typesense collection management, search, and the sync logic that keeps Typesense in sync with PostgreSQL.
 
-**Paginated incremental sync** - On every run, `syncBooksToTypesense` only fetches records whose `updated_at` timestamp is newer than `lastSyncTime`. For a table with 1 million books where only 50 changed in the last 60 seconds, only those 50 are fetched and sent to Typesense. Records are processed in pages to keep memory usage flat.
+**Paginated incremental sync** - After the startup sync, `syncBooksToTypesense` only fetches records whose `updated_at` timestamp is newer than `lastSyncTime`. For a table with 1 million books where only 50 changed in the last 60 seconds, only those 50 are fetched and sent to Typesense. Records are processed in pages to keep memory usage flat.
 
-**Thread-safe state** - `AtomicReference<Instant>` and `AtomicBoolean` let the scheduled task and HTTP request threads read and update the timestamp and worker status safely. They don't prevent two syncs from running at the same time.
+**Thread-safe state** - `AtomicReference<Instant>` and `AtomicBoolean` let the scheduled task and HTTP request threads read and update the timestamp and worker status safely. The `synchronized` method `runSync` also keeps two syncs from running at the same time within one instance.
 
 ### Which fields do we index?
 
@@ -635,14 +633,14 @@ We use `ratings_count` as the collection's `default_sorting_field`. When two boo
 The same book can reach Typesense twice. The first write comes from the API, and the scheduled sync can pick up the same row a few seconds later. A second `CREATE` with the same ID would fail. An `UPSERT` creates the document if it's missing or replaces it if it already exists. That's why we send the complete book even when only the rating count changed.
 
 ```java
-String jsonl = booksToJsonl(books.getContent());
+String jsonl = booksToJsonl(books);
 ImportDocumentsParameters importParams = new ImportDocumentsParameters();
 importParams.action(IndexAction.UPSERT);
 
 String response = client.collections(collectionName).documents().import_(jsonl, importParams);
 ```
 
-The import endpoint returns one result per document. If 999 books succeed and one fails, we keep the previous `lastSyncTime`. The next run can safely resend the 999 books with the same IDs. If the failure is a field type mismatch, you'll need to correct the data before the batch can succeed.
+The import endpoint returns one result per document. If 999 books succeed and one fails, we still process later pages and soft deletes. We keep the previous `lastSyncTime`. The next run can safely resend the 999 books with the same IDs. If the failure is a field type mismatch, you'll need to correct the data before the batch can succeed.
 
 ### How does the search query work?
 
@@ -673,7 +671,6 @@ import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.data.domain.Page;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.typesense.api.Client;
@@ -781,49 +778,46 @@ public class TypesenseService {
 
     // --- Incremental sync ---
 
-    public Instant syncBooksToTypesense(Instant since) throws Exception {
+    public record SyncResult(Instant startedAt, int deletedBooks) {}
+
+    public synchronized SyncResult runSync() throws Exception {
+        Instant since = getLastSyncTime();
+        Instant startedAt = Instant.now();
+        int failed = syncBooksToTypesense(since);
+        int deleted = syncSoftDeletesToTypesense(since);
+        if (failed > 0) {
+            throw new IllegalStateException(failed + " documents failed to import");
+        }
+        setLastSyncTime(startedAt);
+        return new SyncResult(startedAt, deleted);
+    }
+
+    private int syncBooksToTypesense(Instant since) {
         log.info("Starting incremental sync since {}", since);
+        long lastId = 0;
+        int failed = 0;
+        int processed = 0;
+        while (true) {
+            List<Book> books = bookService.findUpdatedSince(since, lastId, pageSize);
+            if (books.isEmpty()) break;
+            lastId = books.get(books.size() - 1).getId();
+            processed += books.size();
+            log.info("Processing {} books through ID {}", books.size(), lastId);
+            try {
+                String jsonl = booksToJsonl(books);
+                ImportDocumentsParameters importParams = new ImportDocumentsParameters();
+                importParams.action(IndexAction.UPSERT);
 
-        Instant newSyncTime = Instant.now();
-        long updatedCount = bookService.countUpdatedSince(since);
-        if (updatedCount == 0) {
-            log.info("No changes to sync");
-            return newSyncTime;
-        }
-
-        int totalPages = (int) Math.ceil((double) updatedCount / pageSize);
-        log.info("Found {} books to sync ({} pages)", updatedCount, totalPages);
-
-        int totalSuccess = 0;
-        int totalFailure = 0;
-
-        for (int page = 1; page <= totalPages; page++) {
-            Page<Book> books = bookService.findUpdatedSince(since, page, pageSize);
-            if (!books.hasContent()) break;
-
-            log.info("Processing page {}/{} ({} books)", page, totalPages, books.getNumberOfElements());
-
-            String jsonl = booksToJsonl(books.getContent());
-            ImportDocumentsParameters importParams = new ImportDocumentsParameters();
-            importParams.action(IndexAction.UPSERT);
-
-            String response = client.collections(collectionName).documents().import_(jsonl, importParams);
-            int[] counts = countImportResults(response);
-            if (counts[0] + counts[1] != books.getNumberOfElements()) {
-                throw new IllegalStateException("Incomplete Typesense import response");
+                String response = client.collections(collectionName).documents().import_(jsonl, importParams);
+                failed += countFailures(response, books);
+            } catch (Exception e) {
+                log.error("Import failed for page ending at book {}", lastId, e);
+                failed += books.size();
             }
-            totalSuccess += counts[0];
-            totalFailure += counts[1];
-
-            log.info("Page {}/{}: {} succeeded, {} failed", page, totalPages, counts[0], counts[1]);
         }
-
         log.info("Incremental sync completed: {} upserted, {} failed out of {} total",
-                totalSuccess, totalFailure, updatedCount);
-        if (totalFailure > 0) {
-            throw new IllegalStateException(totalFailure + " documents failed to import");
-        }
-        return newSyncTime;
+                processed - failed, failed, processed);
+        return failed;
     }
 
     // --- Soft delete sync ---
@@ -875,7 +869,7 @@ public class TypesenseService {
     private Map<String, Object> bookToDocument(Book book) {
         Map<String, Object> doc = new HashMap<>();
         doc.put("id", book.getTypesenseId());
-        doc.put("title", book.getTitle());
+        doc.put("title", book.getTitle() == null ? "" : book.getTitle());
         doc.put("authors", book.getAuthors() != null ? book.getAuthors() : List.of());
         doc.put("publication_year", book.getPublicationYear() != null ? book.getPublicationYear() : 0);
         doc.put("average_rating", book.getAverageRating() != null ? book.getAverageRating() : 0.0);
@@ -891,20 +885,23 @@ public class TypesenseService {
                 .collect(Collectors.joining("\n"));
     }
 
-    private int[] countImportResults(String response) {
-        int success = 0, failure = 0;
-        if (response == null || response.isBlank()) return new int[]{success, failure};
-        for (String line : response.split("\n")) {
-            if (JSON.readTree(line).path("success").asBoolean(false)) {
-                success++;
-            } else {
-                failure++;
-                if (failure <= 5) {
-                    log.warn("Import error: {}", line);
-                }
+    private int countFailures(String response, List<Book> books) {
+        if (response == null || response.isBlank()) {
+            throw new IllegalStateException("Empty Typesense import response");
+        }
+        String[] lines = response.split("\n");
+        if (lines.length != books.size()) {
+            throw new IllegalStateException("Incomplete Typesense import response");
+        }
+        int failed = 0;
+        for (int i = 0; i < lines.length; i++) {
+            var result = JSON.readTree(lines[i]);
+            if (!result.path("success").asBoolean(false)) {
+                failed++;
+                log.warn("Import rejected book {}: {}", books.get(i).getId(), result.path("error"));
             }
         }
-        return new int[]{success, failure};
+        return failed;
     }
 }
 ```
@@ -952,12 +949,20 @@ Think of `TypesenseSyncScheduler` as a background job that wakes up every 60 sec
 
 The scheduler stores `lastSyncTime` in memory. On startup, it syncs from `Instant.EPOCH` to pick up changes made while the app was offline. This reindexes active books and removes soft-deleted books from Typesense.
 
-In `scheduler/TypesenseSyncScheduler.java`, notice where we save the new timestamp. Both calls have to succeed before we advance it.
+The scheduler and `POST /sync` both call `runSync` in `TypesenseService.java`. Notice where we save the timestamp. We only advance it after both imports and deletes succeed.
 
 ```java
-Instant newSyncTime = typesenseService.syncBooksToTypesense(lastSyncTime);
-typesenseService.syncSoftDeletesToTypesense(lastSyncTime);
-typesenseService.setLastSyncTime(newSyncTime);
+public synchronized SyncResult runSync() throws Exception {
+    Instant since = getLastSyncTime();
+    Instant startedAt = Instant.now();
+    int failed = syncBooksToTypesense(since);
+    int deleted = syncSoftDeletesToTypesense(since);
+    if (failed > 0) {
+        throw new IllegalStateException(failed + " documents failed to import");
+    }
+    setLastSyncTime(startedAt);
+    return new SyncResult(startedAt, deleted);
+}
 ```
 
 ::: details View TypesenseSyncScheduler.java
@@ -965,7 +970,6 @@ typesenseService.setLastSyncTime(newSyncTime);
 ```java
 package org.typesense.full_text_search.scheduler;
 
-import java.time.Instant;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.slf4j.Logger;
@@ -1000,10 +1004,8 @@ public class TypesenseSyncScheduler {
         typesenseService.setSyncWorkerRunning(true);
 
         try {
-            Instant newSyncTime = typesenseService.syncBooksToTypesense(Instant.EPOCH);
-            typesenseService.syncSoftDeletesToTypesense(Instant.EPOCH);
-            typesenseService.setLastSyncTime(newSyncTime);
-            log.info("Initial sync completed at {}", newSyncTime);
+            var result = typesenseService.runSync();
+            log.info("Initial sync completed at {}", result.startedAt());
         } catch (Exception e) {
             log.error("Initial sync failed: {}", e.getMessage());
         }
@@ -1016,12 +1018,8 @@ public class TypesenseSyncScheduler {
         if (!initialSyncDone.get()) return;
 
         log.info("Running periodic sync...");
-        Instant lastSyncTime = typesenseService.getLastSyncTime();
-
         try {
-            Instant newSyncTime = typesenseService.syncBooksToTypesense(lastSyncTime);
-            typesenseService.syncSoftDeletesToTypesense(lastSyncTime);
-            typesenseService.setLastSyncTime(newSyncTime);
+            typesenseService.runSync();
         } catch (Exception e) {
             log.error("Periodic sync failed: {}", e.getMessage());
         }
@@ -1047,6 +1045,8 @@ typesenseService.syncBookAsync(saved);
 ```
 
 The `@Async("typesenseAsyncExecutor")` annotation on `syncBookAsync` runs the Typesense call on the thread pool we configured in Step 10.
+
+`POST /books` returns `400` if the title is missing or blank. If you already have a row with a null title, we send an empty string to Typesense when we index it.
 
 ::: details View BookController.java
 
@@ -1085,6 +1085,9 @@ public class BookController {
 
     @PostMapping
     public ResponseEntity<Map<String, Object>> createBook(@RequestBody Book book) {
+        if (book.getTitle() == null || book.getTitle().isBlank()) {
+            return ResponseEntity.badRequest().body(Map.of("error", "A title is required"));
+        }
         Book saved = bookService.save(book);
         typesenseService.syncBookAsync(saved);
         return ResponseEntity.status(HttpStatus.CREATED).body(Map.of(
@@ -1241,18 +1244,14 @@ public class SyncController {
 
     @PostMapping
     public ResponseEntity<Map<String, Object>> triggerSync() {
-        Instant lastSyncTime = typesenseService.getLastSyncTime();
-
         try {
-            Instant newSyncTime = typesenseService.syncBooksToTypesense(lastSyncTime);
-            int deletedCount = typesenseService.syncSoftDeletesToTypesense(lastSyncTime);
-            typesenseService.setLastSyncTime(newSyncTime);
+            var result = typesenseService.runSync();
 
             return ResponseEntity.ok(Map.of(
                     "message", "Sync completed",
-                    "newSyncTime", newSyncTime.toString(),
+                    "newSyncTime", result.startedAt().toString(),
                     "syncedAt", Instant.now().toString(),
-                    "deletedBooks", deletedCount
+                    "deletedBooks", result.deletedBooks()
             ));
         } catch (Exception e) {
             return ResponseEntity.internalServerError().body(Map.of(
@@ -1444,7 +1443,7 @@ Initializing Typesense collection 'books'...
 Collection 'books' not found, creating...
 Collection 'books' created successfully
 Starting incremental sync since 1970-01-01T00:00:00Z
-No changes to sync
+Incremental sync completed: 0 upserted, 0 failed out of 0 total
 Initial sync completed at 2026-04-22T04:00:00.401141868Z
 ```
 
@@ -1523,12 +1522,10 @@ Response:
 **Example paginated sync log** (10,000 records, 10 pages of 1,000):
 
 ```plaintext
-Found 10000 books to sync (10 pages)
-Processing page 1/10 (1000 books)
-Page 1/10: 1000 succeeded, 0 failed
+Processing 1000 books through ID 1000
+Processing 1000 books through ID 2000
 ...
-Processing page 10/10 (1000 books)
-Page 10/10: 1000 succeeded, 0 failed
+Processing 1000 books through ID 10000
 Incremental sync completed: 10000 upserted, 0 failed out of 10000 total
 ```
 

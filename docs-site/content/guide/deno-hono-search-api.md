@@ -556,10 +556,10 @@ The request handler and the background worker can both send *The TypeScript Hand
 const results = await typesenseClient
   .collections<BookDocument>(BOOKS_COLLECTION_NAME)
   .documents()
-  .import(documents, { action: 'upsert' });
+  .import(documents, { action: 'upsert', throwOnFail: false });
 ```
 
-`importBatch` checks the result Typesense returns for each document. If even one book fails to import, the worker keeps its previous timestamp and retries the changes on the next run.
+With `throwOnFail: false`, `importBatch` can check each result and log the IDs Typesense rejected. We still process later pages and soft deletes. If even one book fails to import, the worker keeps its previous timestamp and retries the changes on the next run.
 
 ### Why use the database clock?
 
@@ -646,16 +646,15 @@ async function importBatch(documents: BookDocument[]): Promise<number> {
   const results = await typesenseClient
     .collections<BookDocument>(BOOKS_COLLECTION_NAME)
     .documents()
-    .import(documents, { action: 'upsert' });
+    .import(documents, { action: 'upsert', throwOnFail: false });
 
-  const failures = (Array.isArray(results) ? results : []).filter((result) => !result.success);
-  if (failures.length > 0) {
-    for (const failure of failures.slice(0, 5)) {
-      console.error(`Import rejected a document: ${failure.error}`);
-    }
-    throw new Error(`${failures.length} of ${documents.length} documents failed to import`);
+  if (results.length !== documents.length) throw new Error('Incomplete Typesense import response');
+  let imported = 0;
+  for (const [i, result] of results.entries()) {
+    if (result.success) imported++;
+    else console.error('Import rejected book', documents[i].id, result.error);
   }
-  return documents.length;
+  return imported;
 }
 
 export function runFullSync(): Promise<SyncResult> {
@@ -676,6 +675,7 @@ async function syncBooks(since?: Date): Promise<SyncResult> {
 
   let upserted = 0;
   let deleted = 0;
+  let failed = false;
   try {
     let lastId = 0;
     while (true) {
@@ -684,7 +684,14 @@ async function syncBooks(since?: Date): Promise<SyncResult> {
         : await fetchActiveBooksAfterId(lastId, BATCH_SIZE);
       if (batch.length === 0) break;
 
-      upserted += await importBatch(batch.map(mapBookToDocument));
+      try {
+        const imported = await importBatch(batch.map(mapBookToDocument));
+        upserted += imported;
+        if (imported !== batch.length) failed = true;
+      } catch (error) {
+        failed = true;
+        console.error('Import failed for batch starting at book', batch[0].id, error);
+      }
       lastId = batch[batch.length - 1].id;
       if (!since) console.log(`Full sync: ${upserted} books indexed so far.`);
     }
@@ -707,6 +714,7 @@ async function syncBooks(since?: Date): Promise<SyncResult> {
     return { startedAt, upserted, deleted, failed: true };
   }
 
+  if (failed) return { startedAt, upserted, deleted, failed };
   lastSyncTime = startedAt;
   if (since) {
     console.log(`Incremental sync completed: ${upserted} upserted, ${deleted} deleted.`);

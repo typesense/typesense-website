@@ -408,7 +408,7 @@ The request handler and the background worker can both send *The Django Book* to
 results = collection.documents.import_(documents, {'action': 'upsert'})
 ```
 
-Typesense returns a result for each document. If 999 books succeed and one fails, we keep the previous sync time. After you correct the rejected book, the next run can safely resend the other 999 books with the same IDs.
+Typesense returns a result for each document. If 999 books succeed and one fails, we keep the previous sync time. We still index the remaining pages and remove soft-deleted books. After you correct the rejected book, the next run can safely resend the other 999 books with the same IDs.
 
 ### How do we find deleted books?
 
@@ -481,20 +481,27 @@ def _sync_books(since=None):
         active = active.filter(updated_at__gt=since)
         deleted = deleted.filter(deleted_at__gt=since)
 
+    import_failed = False
     last_id = 0
     while True:
         batch = list(active.filter(id__gt=last_id).order_by('id')[:BATCH_SIZE])
         if not batch:
             break
+        last_id = batch[-1].id
         documents = [_map_book_to_document(book) for book in batch]
-        results = collection.documents.import_(documents, {'action': 'upsert'})
+        try:
+            results = collection.documents.import_(documents, {'action': 'upsert'})
+        except Exception:
+            logger.exception('Import failed for books %s through %s', batch[0].id, batch[-1].id)
+            import_failed = True
+            continue
         if len(results) != len(documents):
-            raise RuntimeError('Incomplete Typesense import response')
+            logger.error('Incomplete Typesense import response through book %s', last_id)
+            import_failed = True
         for book, result in zip(batch, results):
             if not result.get('success'):
                 logger.error('Typesense rejected book %s: %s', book.id, result.get('error'))
-                raise RuntimeError(f'Failed to index book {book.id}')
-        last_id = batch[-1].id
+                import_failed = True
 
     last_id = 0
     while True:
@@ -504,6 +511,9 @@ def _sync_books(since=None):
             break
         collection.documents.delete({'filter_by': f'id:=[{",".join(map(str, ids))}]'})
         last_id = ids[-1]
+
+    if import_failed:
+        raise RuntimeError('Failed to index one or more books')
 
     # Only advance after every import and deletion succeeds.
     _set_last_sync_time(sync_started_at)
@@ -652,7 +662,7 @@ search_results = typesense_client.collections[BOOKS_COLLECTION_NAME].documents.s
 })
 ```
 
-Add the HTTP handlers to `books/views.py`. The views write to PostgreSQL and attempt to update Typesense before returning the HTTP response.
+Add the HTTP handlers to `books/views.py`. The views check that each author is a string, write to PostgreSQL and attempt to update Typesense before returning the HTTP response.
 
 ::: details View books/views.py
 
@@ -670,6 +680,15 @@ logger = logging.getLogger(__name__)
 
 # Allowlist of fields that can be set via API
 MUTABLE_FIELDS = {'title', 'authors', 'publication_year', 'average_rating', 'image_url', 'ratings_count'}
+
+def _parse_book(request):
+    data = json.loads(request.body)
+    authors = data.get('authors', [])
+    if isinstance(authors, str):
+        data['authors'] = [authors]
+    elif not isinstance(authors, list) or not all(isinstance(a, str) for a in authors):
+        raise ValueError('authors must be a string or an array of strings')
+    return {k: v for k, v in data.items() if k in MUTABLE_FIELDS}
 
 def _book_to_response(book):
     return {
@@ -720,9 +739,7 @@ def books_list_create(request):
 
     elif request.method == 'POST':
         try:
-            data = json.loads(request.body)
-            filtered = {k: v for k, v in data.items() if k in MUTABLE_FIELDS}
-            book = Book.objects.create(**filtered)
+            book = Book.objects.create(**_parse_book(request))
             sync_book_to_typesense(book)
             return JsonResponse(_book_to_response(book), status=201)
         except Exception as e:
@@ -741,10 +758,8 @@ def books_detail(request, pk):
 
     elif request.method == 'PUT':
         try:
-            data = json.loads(request.body)
-            for key, value in data.items():
-                if key in MUTABLE_FIELDS:
-                    setattr(book, key, value)
+            for key, value in _parse_book(request).items():
+                setattr(book, key, value)
             book.save()
             sync_book_to_typesense(book)
             return JsonResponse(_book_to_response(book))

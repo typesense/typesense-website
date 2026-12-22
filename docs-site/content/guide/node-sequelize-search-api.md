@@ -46,7 +46,7 @@ Also, features like the [Search Delivery Network](/guide/typesense-cloud/search-
 
 **PostgreSQL** is the source of truth. All writes go there first. **Typesense** is the search index. When you call `GET /search`, the API queries Typesense directly.
 
-Let's say you add *The TypeScript Handbook* using `POST /books`. Express saves the book using Sequelize, then waits for Typesense to index it before returning a successful response. If indexing fails, the API returns an error even though PostgreSQL has saved the row.
+Let's say you add *The TypeScript Handbook* using `POST /books`. Express saves the book using Sequelize, then tries to index it in Typesense. If Typesense is down, the API still returns the saved book. The worker retries the write on its next run.
 
 ![The API saves a book in PostgreSQL and upserts it in Typesense. The scheduled worker reads changes and removes soft-deleted books from the index.](~@images/search-api/book-sync.svg)
 
@@ -430,12 +430,10 @@ We read a page of books from PostgreSQL and import them into Typesense before fe
 The request handler and the background worker can both send *The TypeScript Handbook* to Typesense. A second `create` with ID `"1"` would fail. An `upsert` creates the document if it's missing or replaces it if it exists. That's why we send the complete book even when only the rating count changes.
 
 ```typescript
-if (documents.length > 0) {
-  await collection.documents().import(documents, { action: 'upsert' });
-}
+const results = await collection.documents().import(documents, { action: 'upsert' });
 ```
 
-Typesense returns a result for each document in the batch. If the client throws an error, the worker keeps the previous `lastSyncTime` and retries the changes on its next run. If a field has the wrong type, you'll need to correct the data before the import can succeed.
+Typesense returns a result for each document in the batch. If Typesense rejects a book, we log the affected IDs and continue with the remaining pages and soft deletes. We keep the previous `lastSyncTime` and retry on the next run. If a field has the wrong type, you'll need to correct the data before the import can succeed.
 
 ### How do we find deleted books?
 
@@ -463,6 +461,16 @@ import { BOOKS_COLLECTION_NAME } from './collections';
 export let lastSyncTime = new Date(0);
 const BATCH_SIZE = 1000;
 
+export const mapBookToTypesense = (b: Book) => ({
+  id: b.id.toString(),
+  title: b.title,
+  authors: Array.isArray(b.authors) ? b.authors : [b.authors],
+  publication_year: b.publication_year || 0,
+  average_rating: Number(b.average_rating || 0),
+  image_url: b.image_url || '',
+  ratings_count: b.ratings_count || 0,
+});
+
 export function runFullSync() {
   return syncBooks();
 }
@@ -486,6 +494,7 @@ async function syncBooks(since?: Date) {
   const collection = typesenseClient.collections(BOOKS_COLLECTION_NAME);
   let lastId = 0;
   let totalProcessed = 0;
+  let importFailed = false;
 
   while (true) {
     const books = await Book.findAll({
@@ -496,34 +505,35 @@ async function syncBooks(since?: Date) {
     });
     if (books.length === 0) break;
 
-    const documents = books.filter(b => !b.deleted_at).map(b => ({
-      id: b.id.toString(),
-      title: b.title,
-      authors: b.authors,
-      publication_year: b.publication_year || 0,
-      average_rating: b.average_rating || 0.0,
-      image_url: b.image_url || '',
-      ratings_count: b.ratings_count || 0,
-    }));
-
+    const documents = books.filter(b => !b.deleted_at).map(mapBookToTypesense);
     if (documents.length > 0) {
-      await collection.documents().import(documents, { action: 'upsert' });
+      try {
+        const results = await collection.documents().import(documents, { action: 'upsert' });
+        if (results.length !== documents.length || results.some(result => !result.success)) {
+          throw new Error('Incomplete or rejected import');
+        }
+      } catch (error) {
+        // Keep processing later pages and deletes, but retry this window next time.
+        importFailed = true;
+        const results = (error as { importResults?: { success: boolean }[] } | null)?.importResults;
+        const ids = documents.filter((_, i) => !results?.[i]?.success).map(doc => doc.id);
+        console.error('Import failed for book IDs', ids, error instanceof Error ? error.message : error);
+      }
     }
 
-    for (const book of books) {
-      if (!book.deleted_at) continue;
-      try {
-        await collection.documents(book.id.toString()).delete();
-      } catch (err) {
-        // A real-time delete may have already removed this book.
-        if ((err as { httpStatus?: number }).httpStatus !== 404) throw err;
-      }
+    const deletedIds = books.filter(b => b.deleted_at).map(b => b.id);
+    if (deletedIds.length > 0) {
+      await collection.documents().delete({
+        filter_by: `id:=[${deletedIds.join(',')}]`,
+      });
     }
 
     lastId = books[books.length - 1].id;
     totalProcessed += books.length;
     console.log(`${label}: Processed ${totalProcessed} books.`);
   }
+
+  if (importFailed) throw new Error('Book import failed. Keeping the previous sync time.');
 
   // Only advance after all pages succeed. Pick up concurrent writes on the next run.
   lastSyncTime = startedAt;
@@ -579,7 +589,7 @@ export function getSyncStatus() {
 
 ## Step 10: Build the CRUD API with real-time sync
 
-Add this to `src/routes/books.ts`. Each write syncs the book to Typesense before it sends the HTTP response:
+Add this to `src/routes/books.ts`. We check that each author is a string before saving the book. The handler then attempts the Typesense write before responding. If PostgreSQL has already soft-deleted the book, `DELETE` returns `204` even if the worker has to remove it from Typesense later.
 
 ::: details View src/routes/books.ts
 
@@ -588,28 +598,31 @@ import { Router, type Request, type Response } from 'express';
 import { Book } from '../models/Book';
 import { typesenseClient } from '../search/client';
 import { BOOKS_COLLECTION_NAME } from '../search/collections';
+import { mapBookToTypesense } from '../search/sync';
 
 const router = Router();
+
+// Accept a single author as shorthand, but never store non-string authors.
+router.use((req, res, next) => {
+  if (req.method === 'POST' || req.method === 'PUT') {
+    const authors = req.body?.authors;
+    if (typeof authors === 'string') {
+      req.body.authors = [authors];
+    } else if (authors !== undefined &&
+        (!Array.isArray(authors) || !authors.every(author => typeof author === 'string'))) {
+      res.status(400).json({ error: 'authors must be a string or an array of strings' });
+      return;
+    }
+  }
+  next();
+});
 
 // Sync a book before returning the response.
 const syncBookToTypesense = async (book: Book) => {
   try {
-    const document = {
-      id: book.id.toString(),
-      title: book.title,
-      authors: Array.isArray(book.authors) ? book.authors : [book.authors],
-      publication_year: book.publication_year || 0,
-      average_rating: typeof book.average_rating === 'number' ? book.average_rating : parseFloat(book.average_rating || '0'),
-      image_url: book.image_url || '',
-      ratings_count: book.ratings_count || 0,
-    };
-
-    console.log(`Syncing book ${book.id} to Typesense:`, document.title);
-    await typesenseClient.collections(BOOKS_COLLECTION_NAME).documents().upsert(document);
-    console.log(`Successfully synced book ${book.id} to Typesense.`);
+    await typesenseClient.collections(BOOKS_COLLECTION_NAME).documents().upsert(mapBookToTypesense(book));
   } catch (err) {
-    console.error(`Failed to sync book ${book.id} to Typesense:`, err);
-    throw err;
+    console.error(`Book ${book.id} saved. The worker will retry indexing.`, err);
   }
 };
 
@@ -617,7 +630,9 @@ const deleteBookFromTypesense = async (id: number) => {
   try {
     await typesenseClient.collections(BOOKS_COLLECTION_NAME).documents(id.toString()).delete();
   } catch (err) {
-    if ((err as { httpStatus?: number }).httpStatus !== 404) throw err;
+    if ((err as { httpStatus?: number }).httpStatus !== 404) {
+      console.error(`Book ${id} deleted. The worker will retry removing it from Typesense.`, err);
+    }
   }
 };
 
@@ -828,7 +843,11 @@ async function startServer() {
 
     // 3. Run Startup Sync
     console.log('Running startup sync...');
-    await runFullSync();
+    try {
+      await runFullSync();
+    } catch (error) {
+      console.error('Startup sync failed. The worker will retry.', error);
+    }
 
     // 4. Start Background Worker
     startBackgroundSyncWorker();
@@ -970,7 +989,7 @@ The periodic sync is the safety net. If Typesense was briefly down when you upda
 
 ### Restarting the app
 
-The startup sync reads the whole table, including soft-deleted rows. A catalog with many deletions can take a while to sync because the sample sends a separate delete request for each one. To resume a sync, store the start time of the last successful run in PostgreSQL. Start from scratch if you recreate the collection.
+The startup sync reads the whole table, including soft-deleted rows. Each page groups the deleted IDs into one Typesense request. To resume a sync, store the start time of the last successful run in PostgreSQL. Start from scratch if you recreate the collection.
 
 ### Running multiple instances
 
@@ -978,7 +997,7 @@ Each instance starts a worker. Use one worker or a shared lock to keep scheduled
 
 ### Retrying a failed write
 
-Check PostgreSQL before retrying a failed `POST /books` request. Repeating the insert can give the same book a second ID. If the row already exists, let the worker retry the indexing step.
+If the startup import fails, Express still starts. Check the logs for the affected IDs, fix the data and run `POST /sync` or wait for the worker. You don't need to repeat `POST /books` for a book that's already in PostgreSQL.
 
 ### Restrict CORS origins
 

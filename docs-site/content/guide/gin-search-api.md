@@ -458,27 +458,15 @@ func GetBookByID(ctx context.Context, id uint) (*models.Book, error) {
 	return &book, nil
 }
 
-// GetBooksByUpdatedAtPaginated fetches books updated after a given time in pages
-func GetBooksByUpdatedAtPaginated(ctx context.Context, since time.Time, page int, pageSize int) ([]models.Book, error) {
+// GetBooksByUpdatedAtPaginated uses an immutable ID cursor so edits cannot shift later pages.
+func GetBooksByUpdatedAtPaginated(ctx context.Context, since time.Time, lastID uint, limit int) ([]models.Book, error) {
 	var books []models.Book
-	offset := (page - 1) * pageSize
-	err := DB.WithContext(ctx).
-		Where("updated_at > ?", since).
-		Offset(offset).
-		Limit(pageSize).
-		Order("updated_at ASC, id ASC").
-		Find(&books).Error
+	query := DB.WithContext(ctx).Where("id > ?", lastID)
+	if !since.IsZero() {
+		query = query.Where("updated_at > ?", since)
+	}
+	err := query.Order("id ASC").Limit(limit).Find(&books).Error
 	return books, err
-}
-
-// GetUpdatedBooksCount returns the count of books updated after a given time
-func GetUpdatedBooksCount(ctx context.Context, since time.Time) (int64, error) {
-	var count int64
-	err := DB.WithContext(ctx).
-		Model(&models.Book{}).
-		Where("updated_at > ?", since).
-		Count(&count).Error
-	return count, err
 }
 
 // GetAllBooksPaginated fetches books in pages for memory-efficient processing
@@ -518,6 +506,7 @@ func SaveBook(ctx context.Context, book *models.Book) error {
 func DeleteBook(ctx context.Context, id uint) error {
 	return DB.WithContext(ctx).Delete(&models.Book{}, id).Error
 }
+
 ```
 
 :::
@@ -600,6 +589,8 @@ func InitializeCollections(ctx context.Context) error {
 
 Create `search/sync.go` using the complete file below.
 
+Let's say we've read the first 1,000 books and someone edits book 1. If we sorted by `updated_at`, that edit could move book 1 to the end of the list. Skipping the first 1,000 rows would now skip book 1,001. Instead, we order by ID and ask for `id > 1000`.
+
 This file implements two sync patterns that work together:
 
 **Paginated full sync** - When syncing for the first time, or after a long outage, there may be thousands or millions of records to index. Loading them all into memory at once would cause out-of-memory crashes on large datasets. Instead, the first run calls `SyncBooksToTypesense` with a zero `lastSyncTime` (which matches every row), and it fetches 1,000 rows at a time from PostgreSQL, converts them to Typesense documents, sends that batch to Typesense, then moves to the next page. Memory usage stays flat at roughly one page of data regardless of how large the table grows.
@@ -620,7 +611,7 @@ importParams := &api.ImportDocumentsParams{
 results, err := Client.Collection(config.BookCollection).Documents().Import(ctx, documents, importParams)
 ```
 
-The import endpoint returns a result for each document. If one book fails, the worker keeps the previous sync time. The next run retries all changes since then, including the books that were already indexed.
+The import endpoint returns a result for each document. If one book fails, the worker still processes later pages and soft deletes, then keeps the previous sync time. The next run retries all changes since then, including the books that were already indexed.
 
 ::: details View search/sync.go
 
@@ -666,38 +657,18 @@ func SyncBooksToTypesense(ctx context.Context, lastSyncTime time.Time) (time.Tim
 
 	cfg := DefaultSyncConfig()
 
-	updatedCount, err := store.GetUpdatedBooksCount(ctx, lastSyncTime)
-	if err != nil {
-		return lastSyncTime, fmt.Errorf("failed to get updated books count: %w", err)
-	}
-
-	if updatedCount == 0 {
-		log.Println("No changes to sync")
-		return newSyncTime, nil
-	}
-
-	log.Printf("Found %d books to sync (processing in batches of %d)", updatedCount, cfg.PageSize)
-
-	totalPages := int((updatedCount + int64(cfg.PageSize) - 1) / int64(cfg.PageSize))
-	log.Printf("Will process %d pages", totalPages)
-
-	totalSuccess := 0
-	totalFailure := 0
-
-	for page := 1; page <= totalPages; page++ {
-		log.Printf("Processing page %d/%d...", page, totalPages)
-
-		books, err := store.GetBooksByUpdatedAtPaginated(ctx, lastSyncTime, page, cfg.PageSize)
+	var lastID uint
+	totalSuccess, totalFailure := 0, 0
+	for {
+		books, err := store.GetBooksByUpdatedAtPaginated(ctx, lastSyncTime, lastID, cfg.PageSize)
 		if err != nil {
-			return lastSyncTime, fmt.Errorf("failed to fetch books page %d: %w", page, err)
+			return lastSyncTime, fmt.Errorf("failed to fetch books after %d: %w", lastID, err)
 		}
-
 		if len(books) == 0 {
-			log.Printf("Page %d returned no books, stopping", page)
 			break
 		}
-
-		log.Printf("Fetched %d books from page %d", len(books), page)
+		lastID = books[len(books)-1].ID
+		log.Printf("Processing %d books through ID %d", len(books), lastID)
 
 		documents := make([]any, 0, len(books))
 		for _, book := range books {
@@ -711,31 +682,22 @@ func SyncBooksToTypesense(ctx context.Context, lastSyncTime time.Time) (time.Tim
 		}
 
 		results, err := Client.Collection(config.BookCollection).Documents().Import(ctx, documents, importParams)
-		if err != nil {
-			return lastSyncTime, fmt.Errorf("bulk import to Typesense failed on page %d: %w", page, err)
+		if err != nil || len(results) != len(books) {
+			log.Printf("Import failed or incomplete for books %d through %d: %v", books[0].ID, lastID, err)
+			totalFailure += len(books)
+			continue
 		}
-
-		pageSuccess, pageFailure := 0, 0
-		for _, result := range results {
+		for i, result := range results {
 			if result.Success {
-				pageSuccess++
+				totalSuccess++
 			} else {
-				pageFailure++
-				if totalFailure+pageFailure <= 5 {
-					log.Printf("Sync error for document %s: %s", result.Id, result.Error)
-				}
+				totalFailure++
+				log.Printf("Sync failed for book %d: %v", books[i].ID, result.Error)
 			}
 		}
-
-		totalSuccess += pageSuccess
-		totalFailure += pageFailure
-
-		log.Printf("Page %d/%d completed: %d succeeded, %d failed (Total so far: %d succeeded, %d failed)",
-			page, totalPages, pageSuccess, pageFailure, totalSuccess, totalFailure)
 	}
-
 	log.Printf("Incremental sync completed: %d documents upserted, %d failed out of %d total",
-		totalSuccess, totalFailure, updatedCount)
+		totalSuccess, totalFailure, totalSuccess+totalFailure)
 
 	if totalFailure > 0 {
 		return lastSyncTime, fmt.Errorf("%d documents failed to import", totalFailure)
@@ -757,7 +719,7 @@ func SyncSoftDeletesToTypesense(ctx context.Context, deletedBookIDs []uint) erro
 
 	filterBy := fmt.Sprintf("id:=[%s]", strings.Join(idStrings, ","))
 
-	log.Printf("Deleting %d documents from Typesense: %s", len(deletedBookIDs), filterBy)
+	log.Printf("Deleting %d documents from Typesense", len(deletedBookIDs))
 
 	_, err := Client.Collection(config.BookCollection).Documents().Delete(ctx, &api.DeleteDocumentsParams{
 		FilterBy: pointer.String(filterBy),
@@ -851,7 +813,7 @@ func IsSyncWorkerRunning() bool {
 :::
 
 - Batching operates at two levels: `PageSize` is how many rows are fetched per PostgreSQL query, `BatchSize` is how many documents Typesense processes at a time during import.
-- `SyncState` uses a `sync.RWMutex` to protect reads and writes to `lastSyncTime`. A manual sync and a scheduled sync can still run at the same time.
+- `SyncState` uses a `sync.RWMutex` to protect reads and writes to `lastSyncTime`. A separate mutex in `RunSync` keeps manual and scheduled runs from overlapping within the same process.
 - `BookToDocument` builds the Typesense document for a book, and every sync path uses it.
 
 ## Step 11: Add the background sync worker
@@ -870,17 +832,14 @@ func RunSync(ctx context.Context, includeDeletes bool) (time.Time, int, error) {
 	defer syncRunMu.Unlock()
 
 	lastSyncTime := GetLastSyncTime()
-	newSyncTime, err := SyncBooksToTypesense(ctx, lastSyncTime)
-	if err != nil {
-		return lastSyncTime, 0, err
-	}
-
+	newSyncTime, importErr := SyncBooksToTypesense(ctx, lastSyncTime)
+	var deleteErr error
 	deletedCount := 0
 	if includeDeletes {
-		deletedCount, err = syncSoftDeletes(ctx, lastSyncTime)
-		if err != nil {
-			return lastSyncTime, 0, err
-		}
+		deletedCount, deleteErr = syncSoftDeletes(ctx, lastSyncTime)
+	}
+	if err := errors.Join(importErr, deleteErr); err != nil {
+		return lastSyncTime, deletedCount, err
 	}
 	SetLastSyncTime(newSyncTime)
 	return newSyncTime, deletedCount, nil
@@ -896,6 +855,7 @@ package search
 
 import (
 	"context"
+	"errors"
 	"log"
 	"sync"
 	"time"
@@ -955,17 +915,14 @@ func RunSync(ctx context.Context, includeDeletes bool) (time.Time, int, error) {
 	defer syncRunMu.Unlock()
 
 	lastSyncTime := GetLastSyncTime()
-	newSyncTime, err := SyncBooksToTypesense(ctx, lastSyncTime)
-	if err != nil {
-		return lastSyncTime, 0, err
-	}
-
+	newSyncTime, importErr := SyncBooksToTypesense(ctx, lastSyncTime)
+	var deleteErr error
 	deletedCount := 0
 	if includeDeletes {
-		deletedCount, err = syncSoftDeletes(ctx, lastSyncTime)
-		if err != nil {
-			return lastSyncTime, 0, err
-		}
+		deletedCount, deleteErr = syncSoftDeletes(ctx, lastSyncTime)
+	}
+	if err := errors.Join(importErr, deleteErr); err != nil {
+		return lastSyncTime, deletedCount, err
 	}
 	SetLastSyncTime(newSyncTime)
 	return newSyncTime, deletedCount, nil
@@ -1475,7 +1432,7 @@ Sync worker started with interval: 60 seconds
 [GIN-debug] Listening and serving HTTP on :3000
 Starting sync worker with interval: 60 seconds
 Starting incremental sync from database to Typesense since 0001-01-01T00:00:00Z
-No changes to sync
+Incremental sync completed: 0 documents upserted, 0 failed out of 0 total
 Initial sync completed at 2026-02-25T11:30:41+05:30
 ```
 
@@ -1559,15 +1516,10 @@ Response:
 **Example paginated sync log** (10,000 records, 10 pages of 1,000):
 
 ```plaintext
-Found 10000 books to sync (processing in batches of 1000)
-Will process 10 pages
-Processing page 1/10...
-Fetched 1000 books from page 1
-Page 1/10 completed: 1000 succeeded, 0 failed (Total so far: 1000 succeeded, 0 failed)
+Processing 1000 books through ID 1000
+Processing 1000 books through ID 2000
 ...
-Processing page 10/10...
-Fetched 1000 books from page 10
-Page 10/10 completed: 1000 succeeded, 0 failed (Total so far: 10000 succeeded, 0 failed)
+Processing 1000 books through ID 10000
 Incremental sync completed: 10000 documents upserted, 0 failed out of 10000 total
 ```
 
