@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 460" role="img" aria-labelledby="title desc">
+  <title id="title">How a book reaches the search index</title>
+  <desc id="desc">The API writes a book to PostgreSQL and uses its ID to upsert a document in Typesense. The scheduled worker reads changes from PostgreSQL and upserts or deletes documents in Typesense.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#385774"/>
+    </marker>
+  </defs>
+  <rect width="720" height="460" rx="14" fill="#f6f8fb"/>
+  <rect x="14" y="222" width="692" height="224" rx="10" fill="#e7f4ef"/>
+  <g stroke="#9cacbf" stroke-dasharray="4 5" stroke-width="1.5">
+    <path d="M105 62V210M360 62V210M615 62V210M105 270V430M360 270V430M615 270V430"/>
+  </g>
+  <g font-family="system-ui, sans-serif" text-anchor="middle" fill="#182e47">
+    <g font-size="18" font-weight="650">
+      <rect x="21" y="18" width="168" height="44" rx="8" fill="#dce9fa"/>
+      <text x="105" y="46">PostgreSQL</text>
+      <rect x="276" y="18" width="168" height="44" rx="8" fill="#dfe6ee"/>
+      <text x="360" y="46">Book API</text>
+      <rect x="531" y="18" width="168" height="44" rx="8" fill="#fce0d6"/>
+      <text x="615" y="46">Typesense</text>
+    </g>
+    <g fill="none" stroke="#385774" stroke-width="2" marker-end="url(#arrow)">
+      <path d="M360 105H106"/>
+      <path d="M105 151H359" stroke-dasharray="6 4"/>
+      <path d="M360 197H614"/>
+      <path d="M360 300H106"/>
+      <path d="M105 342H359" stroke-dasharray="6 4"/>
+      <path d="M360 384H614"/>
+      <path d="M360 426H614"/>
+    </g>
+    <g font-size="17">
+      <text x="232" y="95">Save the book</text>
+      <text x="232" y="141">Return the row and ID</text>
+      <text x="488" y="187">Upsert the document</text>
+      <text x="360" y="254" fill="#12634c" font-weight="650">Scheduled sync · every 60 seconds</text>
+      <text x="232" y="290">Read changes since sync</text>
+      <text x="232" y="332">Return changed rows</text>
+      <text x="488" y="374">Upsert active books</text>
+      <text x="488" y="416">Remove deleted books</text>
+    </g>
+  </g>
+</svg>

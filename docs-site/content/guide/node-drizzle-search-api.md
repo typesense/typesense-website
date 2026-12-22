@@ -10,9 +10,11 @@ By the end of this guide, you'll have:
 
 - A full CRUD API for a sample books dataset, backed by PostgreSQL
 - Automatic database-to-Typesense sync (both real-time and periodic)
-- Paginated sync that safely handles millions of records without memory issues
+- Paginated sync that indexes a page of books at a time
 - Resilient Typesense client setup
 - A search endpoint that proxies queries through your backend to Typesense
+
+You can jump to [how we sync books with Typesense](#step-8-paginated-and-incremental-sync-logic) or [try the API](#testing-the-api). If you're building along, expand each file to copy its complete contents.
 
 ## What is Typesense?
 
@@ -36,28 +38,17 @@ While Typesense can be accessed directly from frontend applications, some teams 
 
 ## Architecture Overview
 
-```text
-┌─────────────┐     CRUD      ┌─────────────┐
-│   Frontend  │ ────────────▶ │ Express API │
-│             │ ◀──────────── │  (Node.js)  │
-└─────────────┘    Search     └──────┬──────┘
-                                     │
-                          ┌──────────┴──────────┐
-                          │                     │
-                    ┌─────▼─────┐        ┌──────▼──────┐
-                    │ PostgreSQL│        │  Typesense  │
-                    │ (source   │        │  (search    │
-                    │  of truth)│        │   index)    │
-                    └─────┬─────┘        └──────▲──────┘
-                          │                     │
-                          └─────────────────────┘
-                              Background Sync
-                              (every 60 seconds)
-```
+**PostgreSQL** is the source of truth. All writes go there first. **Typesense** is the search index. When you call `GET /search`, the API queries Typesense directly.
+
+Let's say you add *The TypeScript Handbook* using `POST /books`. Express saves the book using Drizzle, then tries to index it in Typesense. If Typesense is down, the API still returns the saved book. The worker retries the write on its next run.
+
+![The API saves a book in PostgreSQL and upserts it in Typesense. The scheduled worker reads changes and removes soft-deleted books from the index.](~@images/search-api/book-sync.svg)
+
+Suppose PostgreSQL assigns the book ID `1`. The corresponding Typesense document has the string ID `"1"`. If you update the rating count while Typesense is down, the next scheduled sync can send the updated book with that same ID. If you delete the book instead, the worker uses `deleted_at` to find the row and remove the document from Typesense.
 
 ## Prerequisites
 
-- [Node.js](https://nodejs.org/en/) (v18+)
+- [Node.js](https://nodejs.org/en/) (v20+)
 - [Docker](https://docs.docker.com/get-docker/)
 - Basic knowledge of REST APIs and TypeScript
 
@@ -72,17 +63,18 @@ Run both services using Docker:
 mkdir typesense-data
 
 # Start Typesense
+export TYPESENSE_API_KEY=xyz
 docker run -d -p 8108:8108 \
   -v "$(pwd)"/typesense-data:/data \
   typesense/typesense:{{ $site.themeConfig.typesenseLatestVersion }} \
   --data-dir /data \
-  --api-key=xyz \
+  --api-key=$TYPESENSE_API_KEY \
   --enable-cors
 
 # Start PostgreSQL
 docker run -d -p 5432:5432 \
-  -e POSTGRES_USER=postgres \
-  -e POSTGRES_PASSWORD=password \
+  -e POSTGRES_USER=admin \
+  -e POSTGRES_PASSWORD=admin123 \
   -e POSTGRES_DB=testdb \
   postgres:16
 ```
@@ -100,16 +92,39 @@ cd typesense-node-drizzle-search-app
 npm init -y
 
 # Install production dependencies
-npm install express drizzle-orm pg typesense dotenv cors node-cron
+npm install --save-exact express@5.3.0 drizzle-orm@0.45.4 pg@8.23.1 typesense@3.3.0 dotenv@17.4.2 cors@2.8.6 node-cron@4.6.0
 
 # Install development dependencies
-npm install -D typescript drizzle-kit @types/node @types/express @types/cors @types/node-cron @types/pg ts-node-dev
+npm install -D --save-exact typescript@6.0.3 drizzle-kit@0.31.11 @types/node@25.9.13 @types/express@5.0.6 @types/cors@2.8.19 @types/node-cron@3.0.11 @types/pg@8.23.1 ts-node-dev@2.0.0
 ```
 
-Initialize TypeScript:
+Create `tsconfig.json` in the project root:
+
+::: details View tsconfig.json
+
+```json
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "Node16",
+    "moduleResolution": "Node16",
+    "esModuleInterop": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "outDir": "./dist",
+    "rootDir": "./src"
+  },
+  "include": ["src/**/*"]
+}
+```
+
+:::
+
+Then add a `dev` script to the `scripts` section of `package.json`. We'll use it to start the server later on:
 
 ```bash
-npx tsc --init
+npm pkg set scripts.dev="ts-node-dev --respawn --transpile-only src/server.ts"
 ```
 
 What each dependency does:
@@ -147,12 +162,16 @@ typesense-node-drizzle-search-app/
 
 ## Step 4: Set up environment configuration
 
-Update your `.env` file:
+Create a `.env` file in the project root:
 
 ```bash
+# Server Configuration
 PORT=3002
-DATABASE_URL="postgresql://postgres:password@localhost:5432/testdb?schema=public"
 
+# Database Configuration (used by the app and drizzle-kit)
+DATABASE_URL=postgresql://admin:admin123@localhost:5432/testdb
+
+# Typesense Configuration
 TYPESENSE_HOST=localhost
 TYPESENSE_PORT=8108
 TYPESENSE_PROTOCOL=http
@@ -161,6 +180,8 @@ TYPESENSE_COLLECTION=books
 ```
 
 Create `src/config/env.ts` to safely parse and export these environment variables:
+
+::: details View src/config/env.ts
 
 ```typescript
 import * as dotenv from 'dotenv';
@@ -192,7 +213,11 @@ export const env = {
 };
 ```
 
+:::
+
 Create `src/config/database.ts` to initialize the Drizzle connection:
+
+::: details View src/config/database.ts
 
 ```typescript
 import { drizzle } from 'drizzle-orm/node-postgres';
@@ -209,9 +234,15 @@ const pool = new Pool({
 export const db = drizzle(pool, { schema });
 ```
 
+:::
+
 ## Step 5: Define the Database Schema (Drizzle)
 
+We use `withTimezone: true` so the worker can compare each book's timestamps with its last sync time even when PostgreSQL and the app use different time zones.
+
 Define your `books` table in `src/db/schema.ts`:
+
+::: details View src/db/schema.ts
 
 ```typescript
 import { pgTable, serial, varchar, json, integer, decimal, timestamp } from 'drizzle-orm/pg-core';
@@ -225,16 +256,20 @@ export const books = pgTable('books', {
   averageRating: decimal('average_rating', { precision: 3, scale: 2 }),
   imageUrl: varchar('image_url', { length: 255 }),
   ratingsCount: integer('ratings_count'),
-  createdAt: timestamp('created_at').defaultNow().notNull(),
-  updatedAt: timestamp('updated_at').default(sql`CURRENT_TIMESTAMP`).$onUpdate(() => sql`CURRENT_TIMESTAMP`).notNull(),
-  deletedAt: timestamp('deleted_at'),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).default(sql`CURRENT_TIMESTAMP`).$onUpdate(() => sql`CURRENT_TIMESTAMP`).notNull(),
+  deletedAt: timestamp('deleted_at', { withTimezone: true }),
 });
 
 export type Book = typeof books.$inferSelect;
 export type NewBook = typeof books.$inferInsert;
 ```
 
+:::
+
 Set up Drizzle Kit configuration in `drizzle.config.ts`:
+
+::: details View drizzle.config.ts
 
 ```typescript
 import { defineConfig } from 'drizzle-kit';
@@ -250,6 +285,8 @@ export default defineConfig({
 });
 ```
 
+:::
+
 Push the schema to the database:
 
 ```bash
@@ -259,6 +296,8 @@ npx drizzle-kit push
 ## Step 6: Initialize the Typesense Client
 
 Add this to `src/search/client.ts`:
+
+::: details View src/search/client.ts
 
 ```typescript
 import { Client } from 'typesense';
@@ -279,9 +318,23 @@ export const typesenseClient = new Client({
 });
 ```
 
+:::
+
 ## Step 7: Set up Automatic Collection Creation
 
+### Why use a string array for authors?
+
+If a book has two authors, we store each name as a separate element in `authors`. You can search for either name. With `facet: true`, the book also counts once under each author when you request facet counts.
+
+```typescript
+{ name: 'authors', type: 'string[]', facet: true },
+```
+
+We use `ratings_count` as the default sorting field. If two books match the search equally well, the book with more ratings comes first, even if the other book has a higher average rating.
+
 Add this to `src/search/collections.ts`:
+
+::: details View src/search/collections.ts
 
 ```typescript
 import { typesenseClient } from './client';
@@ -319,24 +372,50 @@ export async function initializeTypesense() {
 }
 ```
 
+:::
+
 ## Step 8: Paginated and Incremental Sync Logic
 
-Handling sync efficiently is critical when dealing with millions of rows. We tackle this by implementing **paginated syncs**: instead of dumping an entire table into memory, we query PostgreSQL and import to Typesense in batches. We also use **incremental sync** based on `updated_at` to avoid re-syncing rows that haven't changed.
+We read a page of books from PostgreSQL and import them into Typesense before fetching the next page. This keeps us from loading the entire table into memory. For **incremental syncs**, we check `updated_at` for inserts and edits and `deleted_at` for soft deletes.
+
+### Why use an upsert?
+
+The request handler and the background worker can both send *The TypeScript Handbook* to Typesense. A second `create` with ID `"1"` would fail. An `upsert` creates the document if it's missing or replaces it if it exists. That's why we send the complete book even when only the rating count changes.
+
+```typescript
+const results = await collection.documents().import(documents, { action: 'upsert' });
+```
+
+Typesense returns a result for each document in the batch. If Typesense rejects a book, we log the affected IDs and continue with the remaining pages and soft deletes. We keep the previous `lastSyncTime` and retry on the next run. If a field has the wrong type, you'll need to correct the data before the import can succeed.
+
+### Which rows does Drizzle read?
+
+For a full sync, `since` is undefined and we page through the whole table. For an incremental sync, Drizzle's `or` picks up rows where either timestamp is newer than the last sync time.
+
+```typescript
+const changes = since
+  ? or(gt(books.updatedAt, since), gt(books.deletedAt, since))
+  : undefined;
+```
+
+Drizzle maps `ratingsCount` to the PostgreSQL column `ratings_count`. We use the same snake_case name in the Typesense document. Drizzle's `$onUpdate` runs in the application, so if you edit a row directly in SQL, remember to set `updated_at` yourself.
 
 Add this to `src/search/sync.ts`:
+
+::: details View src/search/sync.ts
 
 ```typescript
 import { db } from '../config/database';
 import { books, type Book } from '../db/schema';
 import { typesenseClient } from './client';
 import { BOOKS_COLLECTION_NAME } from './collections';
-import { eq, gt, isNull, and, isNotNull, desc } from 'drizzle-orm';
+import { and, gt, or } from 'drizzle-orm';
 
 export let lastSyncTime: Date = new Date(0);
 
 const BATCH_SIZE = 1000;
 
-const mapBookToTypesense = (b: Book) => ({
+export const mapBookToTypesense = (b: Book) => ({
   id: b.id.toString(),
   title: b.title,
   authors: (Array.isArray(b.authors) ? b.authors : [b.authors]) as string[],
@@ -346,179 +425,81 @@ const mapBookToTypesense = (b: Book) => ({
   ratings_count: b.ratingsCount || 0,
 });
 
-export async function runFullSync() {
-  console.log('Running full sync...');
+export function runFullSync() {
+  return syncBooks();
+}
+
+export function runIncrementalSync() {
+  return syncBooks(lastSyncTime);
+}
+
+async function syncBooks(since?: Date) {
+  const startedAt = new Date();
+  const label = since ? 'Incremental sync' : 'Full sync';
+  console.log(since ? `Running incremental sync since ${since.toISOString()}...` : 'Running full sync...');
+
+  const collection = typesenseClient.collections(BOOKS_COLLECTION_NAME);
   let lastId = 0;
-  let hasMore = true;
   let totalProcessed = 0;
+  let importFailed = false;
 
-  while (hasMore) {
-    let fetchedBooks: Book[];
-    try {
-      fetchedBooks = await db.select()
-        .from(books)
-        .where(
-          and(
-            gt(books.id, lastId),
-            isNull(books.deletedAt)
-          )
-        )
-        .limit(BATCH_SIZE)
-        .orderBy(books.id);
-    } catch (err) {
-      console.error('Database error during full sync fetching:', err);
-      break;
-    }
+  const changes = since
+    ? or(gt(books.updatedAt, since), gt(books.deletedAt, since))
+    : undefined;
 
-    if (fetchedBooks.length === 0) {
-      hasMore = false;
-      break;
-    }
+  while (true) {
+    const page = await db.select()
+      .from(books)
+      .where(and(gt(books.id, lastId), changes))
+      .orderBy(books.id)
+      .limit(BATCH_SIZE);
+    if (page.length === 0) break;
 
-    lastId = fetchedBooks[fetchedBooks.length - 1].id;
-    const documents = fetchedBooks.map(mapBookToTypesense);
-
-    try {
-      await typesenseClient.collections(BOOKS_COLLECTION_NAME).documents().import(documents, { action: 'upsert' });
-      totalProcessed += documents.length;
-      console.log(`Full sync: Processed ${totalProcessed} books.`);
-    } catch (err) {
-      console.error('Error importing documents during full sync', err);
-      break; 
-    }
-  }
-
-  lastSyncTime = new Date();
-  console.log('Full sync completed.');
-}
-
-export async function runIncrementalSync() {
-  console.log(`Running incremental sync since ${lastSyncTime.toISOString()}...`);
-  
-  // 1. Process newly created or updated books in batches
-  let lastUpsertId = 0;
-  let hasMoreUpserts = true;
-  let totalUpserted = 0;
-
-  while (hasMoreUpserts) {
-    let updatedBooks: Book[];
-    try {
-      updatedBooks = await db.select()
-        .from(books)
-        .where(
-          and(
-            gt(books.updatedAt, lastSyncTime),
-            isNull(books.deletedAt),
-            gt(books.id, lastUpsertId)
-          )
-        )
-        .limit(BATCH_SIZE)
-        .orderBy(books.id);
-    } catch (err) {
-      console.error('Database error during incremental sync upsert fetching:', err);
-      break;
-    }
-
-    if (updatedBooks.length === 0) {
-      hasMoreUpserts = false;
-      break;
-    }
-
-    lastUpsertId = updatedBooks[updatedBooks.length - 1].id;
-    const documents = updatedBooks.map(mapBookToTypesense);
-
-    try {
-      await typesenseClient.collections(BOOKS_COLLECTION_NAME).documents().import(documents, { action: 'upsert' });
-      totalUpserted += documents.length;
-    } catch (err) {
-      console.error('Error upserting documents in incremental sync', err);
-      break;
-    }
-  }
-
-  if (totalUpserted > 0) {
-    console.log(`Incremental sync: Upserted ${totalUpserted} books.`);
-  }
-
-  // 2. Process soft-deleted books in batches
-  let lastDeleteId = 0;
-  let hasMoreDeletes = true;
-  let totalDeleted = 0;
-
-  while (hasMoreDeletes) {
-    let deletedBooks: Book[];
-    try {
-      deletedBooks = await db.select()
-        .from(books)
-        .where(
-          and(
-            gt(books.updatedAt, lastSyncTime),
-            isNotNull(books.deletedAt),
-            gt(books.id, lastDeleteId)
-          )
-        )
-        .limit(BATCH_SIZE)
-        .orderBy(books.id);
-    } catch (err) {
-      console.error('Database error during incremental sync delete fetching:', err);
-      break;
-    }
-
-    if (deletedBooks.length === 0) {
-      hasMoreDeletes = false;
-      break;
-    }
-
-    lastDeleteId = deletedBooks[deletedBooks.length - 1].id;
-    const ids = deletedBooks.map(b => b.id.toString());
-
-    try {
-      await typesenseClient.collections(BOOKS_COLLECTION_NAME).documents().delete({
-        filter_by: `id:=[${ids.join(',')}]`
-      });
-      totalDeleted += deletedBooks.length;
-    } catch (err) {
-      console.error('Error deleting documents in incremental sync', err);
-      break;
-    }
-  }
-
-  if (totalDeleted > 0) {
-    console.log(`Incremental sync: Deleted ${totalDeleted} books from Typesense.`);
-  }
-
-  lastSyncTime = new Date();
-  console.log('Incremental sync completed.');
-}
-
-export async function determineAndRunStartupSync() {
-  try {
-    const searchStats = await typesenseClient.collections(BOOKS_COLLECTION_NAME).retrieve();
-    const docCount = searchStats.num_documents;
-
-    if (docCount === 0) {
-      await runFullSync();
-    } else {
-      const latestBook = await db.select()
-        .from(books)
-        .orderBy(desc(books.updatedAt))
-        .limit(1);
-
-      if (latestBook.length > 0 && latestBook[0].updatedAt) {
-        lastSyncTime = latestBook[0].updatedAt;
+    const documents = page.filter(b => !b.deletedAt).map(mapBookToTypesense);
+    if (documents.length > 0) {
+      try {
+        const results = await collection.documents().import(documents, { action: 'upsert' });
+        if (results.length !== documents.length || results.some(result => !result.success)) {
+          throw new Error('Incomplete or rejected import');
+        }
+      } catch (error) {
+        // Keep processing later pages and deletes, but retry this window next time.
+        importFailed = true;
+        const results = (error as { importResults?: { success: boolean }[] } | null)?.importResults;
+        const ids = documents.filter((_, i) => !results?.[i]?.success).map(doc => doc.id);
+        console.error('Import failed for book IDs', ids, error instanceof Error ? error.message : error);
       }
-      
-      await runIncrementalSync();
     }
-  } catch (error) {
-    console.error('Error during startup sync:', error);
+
+    const deletedIds = page.filter(b => b.deletedAt).map(b => b.id);
+    if (deletedIds.length > 0) {
+      await collection.documents().delete({
+        filter_by: `id:=[${deletedIds.join(',')}]`,
+      });
+    }
+
+    lastId = page[page.length - 1].id;
+    totalProcessed += page.length;
+    console.log(`${label}: Processed ${totalProcessed} books.`);
   }
+
+  if (importFailed) throw new Error('Book import failed. Keeping the previous sync time.');
+
+  // Only advance after all pages succeed. Pick up concurrent writes on the next run.
+  lastSyncTime = startedAt;
+  console.log(`${label} completed.`);
 }
 ```
+
+:::
+
+Since `lastSyncTime` is stored in memory, the server runs a full sync on startup to pick up changes made while it was offline. After a successful sync, we save the time the sync started so that the next run picks up changes made during the sync.
 
 ## Step 9: Add the Background Sync Worker
 
 Using `node-cron`, we can trigger the incremental sync every 60 seconds automatically. Add this to `src/search/worker.ts`:
+
+::: details View src/search/worker.ts
 
 ```typescript
 import cron from 'node-cron';
@@ -547,9 +528,13 @@ export function startBackgroundSyncWorker() {
 }
 ```
 
+:::
+
 ## Step 10: Build the CRUD API with real-time sync
 
-Add this to `src/routes/books.ts`. Each write syncs to Typesense **asynchronously** so the HTTP response returns immediately:
+Add this to `src/routes/books.ts`. We check that each author is a string before saving the book. The handler then attempts the Typesense write before responding. If PostgreSQL has already soft-deleted the book, `DELETE` returns `204` even if the worker has to remove it from Typesense later.
+
+::: details View src/routes/books.ts
 
 ```typescript
 import { Router, type Request, type Response } from 'express';
@@ -558,27 +543,34 @@ import { books, type Book } from '../db/schema';
 import { eq, isNull, count } from 'drizzle-orm';
 import { typesenseClient } from '../search/client';
 import { BOOKS_COLLECTION_NAME } from '../search/collections';
+import { mapBookToTypesense } from '../search/sync';
 
 const router = Router();
 
+// Accept a single author as shorthand, but never store non-string authors.
+router.use((req, res, next) => {
+  if (req.method === 'POST' || req.method === 'PUT') {
+    if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
+      res.status(400).json({ error: 'Expected a single book object' });
+      return;
+    }
+    const authors = req.body.authors;
+    if (typeof authors === 'string') {
+      req.body.authors = [authors];
+    } else if (authors !== undefined &&
+        (!Array.isArray(authors) || !authors.every(author => typeof author === 'string'))) {
+      res.status(400).json({ error: 'authors must be a string or an array of strings' });
+      return;
+    }
+  }
+  next();
+});
+
 const syncBookToTypesense = async (book: Book) => {
   try {
-    const authorsArray = Array.isArray(book.authors) ? book.authors : [book.authors];
-    
-    const document = {
-      id: book.id.toString(),
-      title: book.title,
-      authors: authorsArray as string[],
-      publication_year: book.publicationYear || 0,
-      average_rating: book.averageRating ? Number(book.averageRating) : 0,
-      image_url: book.imageUrl || '',
-      ratings_count: book.ratingsCount || 0,
-    };
-    
-    await typesenseClient.collections(BOOKS_COLLECTION_NAME).documents().upsert(document);
+    await typesenseClient.collections(BOOKS_COLLECTION_NAME).documents().upsert(mapBookToTypesense(book));
   } catch (err) {
-    console.error(`Failed to sync book ${book.id} to Typesense:`, err);
-    throw err;
+    console.error(`Book ${book.id} saved. The worker will retry indexing.`, err);
   }
 };
 
@@ -586,7 +578,9 @@ const deleteBookFromTypesense = async (id: number) => {
   try {
     await typesenseClient.collections(BOOKS_COLLECTION_NAME).documents(id.toString()).delete();
   } catch (err) {
-    console.error(`Failed to delete book ${id} from Typesense`, err);
+    if ((err as { httpStatus?: number }).httpStatus !== 404) {
+      console.error(`Book ${id} deleted. The worker will retry removing it from Typesense.`, err);
+    }
   }
 };
 
@@ -605,7 +599,7 @@ router.get('/', async (req: Request, res: Response) => {
       .limit(limit)
       .offset(offset)
       .orderBy(books.id);
-    
+
     res.json({
       total: totalCount,
       page,
@@ -623,7 +617,7 @@ router.get('/:id', async (req: Request, res: Response) => {
     const bookId = parseInt(req.params.id as string);
     const result = await db.select().from(books).where(eq(books.id, bookId));
     const book = result.find(b => b.deletedAt === null);
-    
+
     if (!book) {
       return res.status(404).json({ error: 'Book not found' });
     }
@@ -637,7 +631,7 @@ router.post('/', async (req: Request, res: Response) => {
   try {
     const result = await db.insert(books).values(req.body).returning();
     const book = result[0];
-    
+
     await syncBookToTypesense(book);
 
     res.status(201).json(book);
@@ -650,7 +644,7 @@ router.put('/:id', async (req: Request, res: Response) => {
   try {
     const bookId = parseInt(req.params.id as string);
     const existing = await db.select().from(books).where(eq(books.id, bookId));
-    
+
     if (existing.length === 0 || existing[0].deletedAt !== null) {
       return res.status(404).json({ error: 'Book not found' });
     }
@@ -673,7 +667,7 @@ router.delete('/:id', async (req: Request, res: Response) => {
   try {
     const bookId = parseInt(req.params.id as string);
     const existing = await db.select().from(books).where(eq(books.id, bookId));
-    
+
     if (existing.length === 0 || existing[0].deletedAt !== null) {
       return res.status(404).json({ error: 'Book not found' });
     }
@@ -691,9 +685,28 @@ router.delete('/:id', async (req: Request, res: Response) => {
 export default router;
 ```
 
+:::
+
 ## Step 11: Build the search and sync routes
 
+### How does the search query work?
+
+The caller supplies `query_by` in the URL. The route also passes through extra search parameters, which lets you request author counts with `facet_by=authors`.
+
+```typescript
+const searchResults = await typesenseClient
+  .collections(BOOKS_COLLECTION_NAME)
+  .documents()
+  .search({
+    q: q as string,
+    query_by: query_by as string,
+    ...otherParams,
+  });
+```
+
 Add this to `src/routes/search.ts`:
+
+::: details View src/routes/search.ts
 
 ```typescript
 import { Router, type Request, type Response } from 'express';
@@ -742,16 +755,20 @@ router.post('/sync', async (req: Request, res: Response) => {
 export default router;
 ```
 
+:::
+
 ## Step 12: Wire it all together in the Server
 
 Assemble the dependencies in `src/server.ts`:
+
+::: details View src/server.ts
 
 ```typescript
 import express from 'express';
 import cors from 'cors';
 import { env } from './config/env';
 import { initializeTypesense } from './search/collections';
-import { determineAndRunStartupSync } from './search/sync';
+import { runFullSync } from './search/sync';
 import { startBackgroundSyncWorker } from './search/worker';
 
 import booksRouter from './routes/books';
@@ -774,7 +791,11 @@ async function startServer() {
     await initializeTypesense();
 
     console.log('Running startup sync...');
-    await determineAndRunStartupSync();
+    try {
+      await runFullSync();
+    } catch (error) {
+      console.error('Startup sync failed. The worker will retry.', error);
+    }
 
     startBackgroundSyncWorker();
 
@@ -790,7 +811,7 @@ async function startServer() {
 startServer();
 ```
 
-Your API backend now acts as a high-performance bridge: PostgreSQL ensures data integrity via Drizzle ORM, while Typesense enables blazing fast search!
+:::
 
 ## Step 13: Run your server
 
@@ -803,73 +824,81 @@ npm run dev
 Expected startup output:
 
 ```plaintext
-Server listening on port 3000
+◇ injected env (7) from .env // tip: ...
+PostgreSQL database config loaded via Drizzle.
+Initializing Typesense...
+Collection 'books' not found. Creating...
+Collection 'books' created successfully.
+Running startup sync...
+Running full sync...
+Full sync completed.
+Starting background sync worker (every 60 seconds)...
+Server is running on http://localhost:3002
 ```
 
 ## Testing the API
 
-**Create a book** - syncs to Typesense in the background:
+**Create a book** - syncs to Typesense immediately:
 
 ```bash
-curl -X POST http://localhost:3000/books \
+curl -X POST http://localhost:3002/books \
   -H "Content-Type: application/json" \
   -d '{
     "title": "The TypeScript Handbook",
     "authors": ["Microsoft"],
-    "publication_year": 2020,
-    "average_rating": 4.8,
-    "image_url": "https://example.com/tsbook.jpg",
-    "ratings_count": 5000
+    "publicationYear": 2020,
+    "averageRating": 4.8,
+    "imageUrl": "https://example.com/tsbook.jpg",
+    "ratingsCount": 5000
   }'
 ```
+
+The body uses the camelCase property names from `src/db/schema.ts`, because the route passes `req.body` straight to `db.insert(books).values()`.
 
 **Search** - Typesense handles typos automatically:
 
 ```bash
-curl "http://localhost:3000/search?q=typescript"
-curl "http://localhost:3000/search?q=handbuk"   # typo - still finds Handbook
+curl "http://localhost:3002/search?q=typescript&query_by=title,authors"
+curl "http://localhost:3002/search?q=handbuk&query_by=title,authors"   # typo - still finds Handbook
 ```
+
+Both searches should find *The TypeScript Handbook*. The second query uses `handbuk`, which matches *Handbook* despite the typo. Try appending `&facet_by=authors` to either URL. With just this book in the collection, Microsoft has a count of `1`.
+
+**Update the rating count** using the ID returned by `POST /books`. If the ID was `1`, run the following commands.
+
+```bash
+curl -X PUT http://localhost:3002/books/1 \
+  -H "Content-Type: application/json" \
+  -d '{"ratingsCount": 5001}'
+
+curl "http://localhost:3002/search?q=typescript&query_by=title,authors"
+```
+
+Once indexing finishes, look for `"id": "1"` and `"ratings_count": 5001` in `hits[0].document`. You should still see just one match for the book.
 
 **Trigger a manual sync** (useful after bulk database changes):
 
 ```bash
-curl -X POST http://localhost:3000/sync
+curl -X POST http://localhost:3002/sync
 ```
 
 Response:
 
 ```json
 {
-  "message": "Sync completed",
-  "newSyncTime": "2026-02-25T11:30:39.000Z",
-  "syncedAt": "2026-02-25T11:30:39.000Z",
-  "deletedBooks": 0
-}
-```
-
-**Check sync worker status:**
-
-```bash
-curl http://localhost:3000/sync/status
-```
-
-Response:
-
-```json
-{
-  "lastSyncTime": "2026-02-25T11:30:39.000Z",
-  "syncWorkerRunning": true
+  "message": "Sync completed successfully"
 }
 ```
 
 **Example paginated sync log** (10,000 records, 10 pages of 1,000):
 
 ```plaintext
-Starting full sync...
-Imported batch 1 (1000 books)
-Imported batch 2 (1000 books)
+Running full sync...
+Full sync: Processed 1000 books.
+Full sync: Processed 2000 books.
 ...
-Imported batch 10 (1000 books)
+Full sync: Processed 10000 books.
+Full sync completed.
 ```
 
 ## How the sync strategies work together
@@ -878,13 +907,29 @@ The three sync strategies complement each other:
 
 | Strategy | When | Latency | Use case |
 | --- | --- | --- | --- |
-| Real-time (async) | On each CRUD write | < 100ms | Individual creates, updates, deletes |
-| Periodic (worker) | Every 60 seconds | Up to 60s | Catch-up for any missed real-time syncs |
+| Real-time (request handler) | On each CRUD write | Depends on indexing time | Individual creates, updates, deletes |
+| Periodic (worker) | Every 60 seconds | Depends on sync duration and retries | Catch-up for any missed real-time syncs |
 | Manual (`POST /sync`) | On demand | Depends on volume | After bulk DB imports, after outages |
 
-The periodic sync is the safety net. Even if the real-time async sync fails (e.g. Typesense was briefly down), the periodic sync picks up all changed records by comparing `updated_at` against `lastSyncTime`.
+The periodic sync is the safety net. If Typesense was briefly down when you updated a book, the worker can pick up the change on its next run. If you need to reindex all the books, call `POST /sync`.
 
 ## Production Considerations
+
+### Restarting the app
+
+Drizzle scans the whole table on startup, including soft-deleted rows. To resume a sync, store the start time of the last successful run in PostgreSQL. Start from scratch if you recreate the collection.
+
+### Running multiple instances
+
+Each instance starts a worker. Use one worker or a shared lock to keep scheduled and manual syncs from overlapping. An upsert prevents duplicate documents, but an older write can still replace a newer one. If you need ordered writes, process updates for each book ID in order.
+
+### Limiting search parameters
+
+The example forwards query parameters to Typesense. Before exposing the endpoint, allow only the fields and parameters your frontend needs. Apply any access filters on the server.
+
+### Retrying a failed write
+
+If the startup import fails, Express still starts. Check the logs for the affected IDs, fix the data and run `POST /sync` or wait for the worker. You don't need to repeat `POST /books` for a book that's already in PostgreSQL.
 
 ### Restrict CORS origins
 

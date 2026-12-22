@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 428" role="img" aria-labelledby="title desc">
+  <title id="title">How the app chooses a movie search</title>
+  <desc id="desc">An exact title match goes straight to streaming availability. Otherwise the app parses filters, embeds the description and runs a filtered vector search in Typesense.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#385774"/>
+    </marker>
+  </defs>
+  <rect width="720" height="428" rx="14" fill="#f6f8fb"/>
+  <g fill="none" stroke="#385774" stroke-width="2" marker-end="url(#arrow)">
+    <path d="M360 68V92H182V151"/>
+    <path d="M360 68V92H538V151"/>
+    <path d="M538 222V252"/>
+    <path d="M182 222V357"/>
+    <path d="M538 324V357"/>
+  </g>
+  <g font-family="system-ui, sans-serif" font-size="18" text-anchor="middle" fill="#182e47">
+    <rect x="115" y="18" width="490" height="50" rx="9" fill="#fce0d6"/>
+    <text x="360" y="50" font-weight="650">Does the query match a title in Typesense?</text>
+    <text x="217" y="128" font-weight="650" fill="#12634c">Yes</text>
+    <text x="569" y="128" font-weight="650">No</text>
+    <rect x="23" y="152" width="318" height="70" rx="9" fill="#d9eee6"/>
+    <text x="182" y="181" font-weight="650">Use the title matches</text>
+    <text x="182" y="205">Skip the OpenAI calls</text>
+    <rect x="378" y="152" width="320" height="70" rx="9" fill="#dce9fa"/>
+    <text x="538" y="181" font-weight="650">Parse the filters</text>
+    <text x="538" y="205">Embed the description</text>
+    <rect x="378" y="253" width="320" height="71" rx="9" fill="#fce0d6"/>
+    <text x="538" y="282" font-weight="650">Run a vector search</text>
+    <text x="538" y="306">Apply filters in Typesense</text>
+    <rect x="23" y="358" width="675" height="52" rx="9" fill="#dfe6ee"/>
+    <text x="360" y="391" font-weight="650">Fetch streaming availability and show results in Chainlit</text>
+  </g>
+</svg>

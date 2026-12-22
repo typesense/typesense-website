@@ -10,9 +10,11 @@ By the end of this guide, you'll have:
 
 - A full CRUD API for a sample books dataset, backed by PostgreSQL
 - Automatic database-to-Typesense sync (both real-time and periodic)
-- Paginated sync that safely handles millions of records without memory issues
+- Paginated sync that indexes a page of books at a time
 - Resilient Typesense client with automatic retries
 - A search endpoint that proxies queries through your backend, to Typesense
+
+You can jump to [how we sync books with Typesense](#step-10-implement-paginated-sync-from-postgresql-to-typesense) or [try the API](#testing-the-api). If you're building along, expand each file to copy its complete contents.
 
 ## What is Typesense?
 
@@ -42,34 +44,19 @@ Also, features like the [Search Delivery Network](/guide/typesense-cloud/search-
 
 ## Architecture Overview
 
-Before writing code, let's understand how the pieces fit together:
+**PostgreSQL** is the source of truth. All writes go there first. **Typesense** is the search index. When you call `GET /search`, the API queries Typesense directly.
 
-```text
-┌─────────────┐     CRUD      ┌─────────────┐
-│   Frontend  │ ────────────▶ │  Gin API    │
-│             │ ◀──────────── │  (Go)       │
-└─────────────┘    Search     └──────┬──────┘
-                                     │
-                          ┌──────────┴──────────┐
-                          │                     │
-                    ┌─────▼─────┐        ┌──────▼──────┐
-                    │ PostgreSQL│        │  Typesense  │
-                    │ (source   │        │  (search    │
-                    │  of truth)│        │   index)    │
-                    └─────┬─────┘        └──────▲──────┘
-                          │                     │
-                          └─────────────────────┘
-                              Background Sync
-                              (every 60 seconds)
-```
+Let's say you add *The Go Programming Language* using `POST /books`. Gin saves the row and starts a goroutine to index it. You can get a successful response before the book appears in search.
 
-**PostgreSQL** is the source of truth. All writes go there first. **Typesense** is the search index, kept in sync automatically via a background goroutine that runs every 60 seconds. This pattern gives you durable relational storage alongside sub-millisecond full-text search.
+![The API saves a book in PostgreSQL and upserts it in Typesense. The scheduled worker reads changes and removes soft-deleted books from the index.](~@images/search-api/book-sync.svg)
+
+Suppose PostgreSQL assigns the book ID `1`. The corresponding Typesense document has the string ID `"book_1"`. If you update the rating count while Typesense is down, the next scheduled sync can send the updated book with that same ID. If you delete the book instead, the worker uses `deleted_at` to find the row and remove the document from Typesense.
 
 ## Prerequisites
 
 Please ensure you have the following installed:
 
-- [Go 1.21+](https://go.dev/doc/install)
+- [Go 1.25+](https://go.dev/doc/install)
 - [Docker](https://docs.docker.com/get-docker/) (for running Typesense and PostgreSQL)
 - Basic knowledge of Go and REST APIs
 
@@ -84,11 +71,12 @@ Run both services with Docker:
 mkdir typesense-data
 
 # Start Typesense
+export TYPESENSE_API_KEY=xyz
 docker run -d -p 8108:8108 \
   -v "$(pwd)"/typesense-data:/data \
   typesense/typesense:{{ $site.themeConfig.typesenseLatestVersion }} \
   --data-dir /data \
-  --api-key=xyz \
+  --api-key=$TYPESENSE_API_KEY \
   --enable-cors
 
 # Start PostgreSQL
@@ -108,22 +96,78 @@ You can also set up a managed Typesense cluster on [Typesense Cloud](https://clo
 
 ## Step 2: Initialize your Go project
 
-Create the project and install dependencies:
+Create the project folder:
 
 ```bash
 mkdir typesense-gin-full-text-search
 cd typesense-gin-full-text-search
-go mod init github.com/<yourusername>/typesense-gin-full-text-search
-
-go get github.com/gin-gonic/gin
-go get github.com/gin-contrib/cors
-go get github.com/typesense/typesense-go/v4
-go get github.com/joho/godotenv
-go get gorm.io/gorm
-go get gorm.io/driver/postgres
 ```
 
-What each dependency does:
+Create `go.mod` in the project root:
+
+::: details View go.mod
+
+```text
+module github.com/typesense/code-samples/typesense-gin-full-text-search
+
+go 1.25.0
+
+require (
+	github.com/gin-contrib/cors v1.7.6
+	github.com/gin-gonic/gin v1.11.0
+	github.com/joho/godotenv v1.5.1
+	github.com/typesense/typesense-go/v4 v4.0.0-alpha2
+	gorm.io/driver/postgres v1.6.0
+	gorm.io/gorm v1.31.1
+)
+
+require (
+	github.com/apapsch/go-jsonmerge/v2 v2.0.0 // indirect
+	github.com/bytedance/gopkg v0.1.3 // indirect
+	github.com/bytedance/sonic v1.15.0 // indirect
+	github.com/bytedance/sonic/loader v0.5.0 // indirect
+	github.com/cloudwego/base64x v0.1.6 // indirect
+	github.com/gabriel-vasile/mimetype v1.4.13 // indirect
+	github.com/gin-contrib/sse v1.1.0 // indirect
+	github.com/go-playground/locales v0.14.1 // indirect
+	github.com/go-playground/universal-translator v0.18.1 // indirect
+	github.com/go-playground/validator/v10 v10.30.1 // indirect
+	github.com/goccy/go-json v0.10.5 // indirect
+	github.com/goccy/go-yaml v1.19.2 // indirect
+	github.com/google/uuid v1.6.0 // indirect
+	github.com/jackc/pgpassfile v1.0.0 // indirect
+	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
+	github.com/jackc/pgx/v5 v5.8.0 // indirect
+	github.com/jackc/puddle/v2 v2.2.2 // indirect
+	github.com/jinzhu/inflection v1.0.0 // indirect
+	github.com/jinzhu/now v1.1.5 // indirect
+	github.com/json-iterator/go v1.1.12 // indirect
+	github.com/klauspost/cpuid/v2 v2.3.0 // indirect
+	github.com/leodido/go-urn v1.4.0 // indirect
+	github.com/mattn/go-isatty v0.0.20 // indirect
+	github.com/modern-go/concurrent v0.0.0-20180306012644-bacd9c7ef1dd // indirect
+	github.com/modern-go/reflect2 v1.0.2 // indirect
+	github.com/oapi-codegen/runtime v1.1.1 // indirect
+	github.com/pelletier/go-toml/v2 v2.2.4 // indirect
+	github.com/quic-go/qpack v0.6.0 // indirect
+	github.com/quic-go/quic-go v0.59.0 // indirect
+	github.com/sony/gobreaker v1.0.0 // indirect
+	github.com/twitchyliquid64/golang-asm v0.15.1 // indirect
+	github.com/ugorji/go/codec v1.3.1 // indirect
+	go.uber.org/mock v0.6.0 // indirect
+	golang.org/x/arch v0.24.0 // indirect
+	golang.org/x/crypto v0.48.0 // indirect
+	golang.org/x/net v0.50.0 // indirect
+	golang.org/x/sync v0.19.0 // indirect
+	golang.org/x/sys v0.41.0 // indirect
+	golang.org/x/text v0.34.0 // indirect
+	google.golang.org/protobuf v1.36.11 // indirect
+)
+```
+
+:::
+
+What each direct dependency does:
 
 - [**gin-gonic/gin**](https://github.com/gin-gonic/gin) - Fast HTTP web framework for building APIs
 - [**gin-contrib/cors**](https://github.com/gin-contrib/cors) - CORS middleware to allow requests from your frontend
@@ -173,17 +217,17 @@ typesense-gin-full-text-search/
 Add this to `.env`:
 
 ```bash
-# Server
+# Server Configuration
 PORT=3000
 
-# Typesense
+# Typesense Configuration
 TYPESENSE_HOST=localhost
 TYPESENSE_PORT=8108
 TYPESENSE_PROTOCOL=http
 TYPESENSE_API_KEY=xyz
 TYPESENSE_COLLECTION=books
 
-# PostgreSQL
+# Database Credentials
 DB_HOST=localhost
 DB_PORT=5432
 DB_USER=postgres
@@ -197,58 +241,65 @@ This keeps sensitive credentials out of your code.
 
 Add this to `config/config.go`:
 
+::: details View config/config.go
+
 ```go
 package config
 
 import (
-    "log"
-    "os"
-    "strconv"
+	"log"
+	"os"
+	"strconv"
 
-    "github.com/joho/godotenv"
+	"github.com/joho/godotenv"
 )
 
-var envLoaded = false
+var (
+	envLoaded      = false
+	BookCollection string
+)
 
-// InitializeEnv loads the .env file and initializes package-level variables.
-// Must be called from main() before any environment variables are accessed.
+// InitializeEnv loads the .env file and initializes package-level variables
+// This must be called explicitly from main() before any environment variables are accessed
 func InitializeEnv() {
-    if envLoaded {
-        return
-    }
-    if err := godotenv.Load(); err != nil {
-        log.Println("No .env file found, using environment variables")
-    }
-    envLoaded = true
-    BookCollection = GetEnv("TYPESENSE_COLLECTION", "books")
+	if envLoaded {
+		return
+	}
+	if err := godotenv.Load(); err != nil {
+		log.Println("No .env file found, using environment variables")
+	}
+	envLoaded = true
+
+	// Initialize package-level variables that depend on environment
+	BookCollection = GetEnv("TYPESENSE_COLLECTION", "books")
 }
 
+// Helper functions to read environment variables with defaults
 func GetEnv(key, defaultValue string) string {
-    if value := os.Getenv(key); value != "" {
-        return value
-    }
-    return defaultValue
+	if value := os.Getenv(key); value != "" {
+		return value
+	}
+	return defaultValue
 }
 
 func GetEnvAsInt(key string, defaultValue int) int {
-    if value := os.Getenv(key); value != "" {
-        if intValue, err := strconv.Atoi(value); err == nil {
-            return intValue
-        }
-    }
-    return defaultValue
+	if value := os.Getenv(key); value != "" {
+		if intValue, err := strconv.Atoi(value); err == nil {
+			return intValue
+		}
+	}
+	return defaultValue
 }
 
 func GetServerURL() string {
-    protocol := GetEnv("TYPESENSE_PROTOCOL", "http")
-    host := GetEnv("TYPESENSE_HOST", "localhost")
-    port := GetEnvAsInt("TYPESENSE_PORT", 8108)
-    return protocol + "://" + host + ":" + strconv.Itoa(port)
+	protocol := GetEnv("TYPESENSE_PROTOCOL", "http")
+	host := GetEnv("TYPESENSE_HOST", "localhost")
+	port := GetEnvAsInt("TYPESENSE_PORT", 8108)
+	return protocol + "://" + host + ":" + strconv.Itoa(port)
 }
-
-// BookCollection is set by InitializeEnv() after the .env file is loaded.
-var BookCollection string
 ```
+
+:::
 
 Unlike `init()`, `InitializeEnv()` is an explicit call - this gives you full control over the initialization order. Calling it first in `main()` guarantees env vars are loaded before the Typesense client or database connection is initialized.
 
@@ -256,35 +307,39 @@ Unlike `init()`, `InitializeEnv()` is an explicit call - this gives you full con
 
 Add this to `search/client.go`:
 
+::: details View search/client.go
+
 ```go
 package search
 
 import (
-    "log"
-    "time"
+	"log"
+	"time"
 
-    "github.com/<yourusername>/typesense-gin-full-text-search/config"
-    "github.com/typesense/typesense-go/v4/typesense"
+	"github.com/typesense/code-samples/typesense-gin-full-text-search/config"
+	"github.com/typesense/typesense-go/v4/typesense"
 )
 
 var Client *typesense.Client
 
-// InitializeClient creates the Typesense client.
-// Must be called after config.InitializeEnv() to ensure environment variables are loaded.
+// InitializeClient creates the Typesense client
+// This must be called after config.InitializeEnv() to ensure environment variables are loaded
 func InitializeClient() {
-    apiKey := config.GetEnv("TYPESENSE_API_KEY", "xyz")
-    serverURL := config.GetServerURL()
+	apiKey := config.GetEnv("TYPESENSE_API_KEY", "xyz")
+	serverURL := config.GetServerURL()
 
-    Client = typesense.NewClient(
-        typesense.WithServer(serverURL),
-        typesense.WithAPIKey(apiKey),
-        typesense.WithNumRetries(3),
-        typesense.WithRetryInterval(1*time.Second),
-    )
+	Client = typesense.NewClient(
+		typesense.WithServer(serverURL),
+		typesense.WithAPIKey(apiKey),
+		typesense.WithNumRetries(3),
+		typesense.WithRetryInterval(1*time.Second),
+	)
 
-    log.Printf("Typesense Client created successfully")
+	log.Printf("Typesense Client created successfully")
 }
 ```
+
+:::
 
 `WithNumRetries(3)` automatically retries failed requests up to 3 times, handling transient network issues transparently. `WithRetryInterval(1*time.Second)` waits 1 second between attempts so a briefly overloaded server has time to recover.
 
@@ -292,427 +347,474 @@ func InitializeClient() {
 
 Add this to `models/book.go`:
 
+::: details View models/book.go
+
 ```go
 package models
 
 import (
-    "fmt"
-    "time"
+	"fmt"
+	"time"
 
-    "gorm.io/gorm"
+	"gorm.io/gorm"
 )
 
 type Book struct {
-    ID              uint           `gorm:"primaryKey" json:"id"`
-    Title           string         `json:"title"`
-    Authors         []string       `gorm:"serializer:json" json:"authors"`
-    PublicationYear int            `json:"publication_year"`
-    AverageRating   float64        `json:"average_rating"`
-    ImageUrl        string         `json:"image_url"`
-    RatingsCount    int            `json:"ratings_count"`
-    CreatedAt       time.Time      `json:"created_at"`
-    UpdatedAt       time.Time      `json:"updated_at"`
-    DeletedAt       gorm.DeletedAt `gorm:"index" json:"deleted_at,omitempty"`
+	ID              uint           `gorm:"primaryKey" json:"id"`
+	Title           string         `json:"title"`
+	Authors         []string       `gorm:"serializer:json" json:"authors"`
+	PublicationYear int            `json:"publication_year"`
+	AverageRating   float64        `json:"average_rating"`
+	ImageUrl        string         `json:"image_url"`
+	RatingsCount    int            `json:"ratings_count"`
+	CreatedAt       time.Time      `json:"created_at"`
+	UpdatedAt       time.Time      `json:"updated_at"`
+	DeletedAt       gorm.DeletedAt `gorm:"index" json:"deleted_at,omitempty"`
 }
 
 func (b *Book) GetTypesenseID() string {
-    return fmt.Sprintf("book_%d", b.ID)
+	return fmt.Sprintf("book_%d", b.ID)
+}
+
+func (b *Book) BeforeCreate(tx *gorm.DB) error {
+	return nil
 }
 
 func (b *Book) BeforeUpdate(tx *gorm.DB) error {
-    b.UpdatedAt = time.Now()
-    return nil
+	b.UpdatedAt = time.Now()
+	return nil
 }
 
 func (b *Book) BeforeDelete(tx *gorm.DB) error {
-    b.UpdatedAt = time.Now()
-    return nil
+	b.UpdatedAt = time.Now()
+	return nil
 }
 ```
+
+:::
 
 Key design choices:
 
 - **`Authors []string`** with `gorm:"serializer:json"` stores the slice as a JSON array in PostgreSQL and maps cleanly to Typesense's `string[]` field type.
 - **`DeletedAt gorm.DeletedAt`** enables GORM's soft delete. Calling `db.Delete(&book)` sets this timestamp instead of removing the row, so we can detect deletions and propagate them to Typesense.
 - **`GetTypesenseID()`** prefixes the database integer ID with `book_` since Typesense requires string document IDs.
-- **`BeforeUpdate` / `BeforeDelete`** hooks ensure `updated_at` is always stamped on writes. The incremental sync relies on this field to detect what changed since the last run.
+- GORM stamps `updated_at` on updates. For soft deletes, the worker checks `deleted_at` directly.
+- **`BeforeCreate`** is an empty hook. GORM already stamps `created_at` and `updated_at` when it inserts a row.
 
 ## Step 8: Set up the database layer with pagination
 
 Add this to `store/store.go`. The critical design here is **paginated queries** - we never load the entire table into memory:
 
+::: details View store/store.go
+
 ```go
 package store
 
 import (
-    "context"
-    "fmt"
-    "os"
-    "time"
+	"context"
+	"fmt"
+	"os"
+	"time"
 
-    "github.com/<yourusername>/typesense-gin-full-text-search/models"
-    "gorm.io/driver/postgres"
-    "gorm.io/gorm"
+	"github.com/typesense/code-samples/typesense-gin-full-text-search/models"
+	"gorm.io/driver/postgres"
+	"gorm.io/gorm"
 )
 
 var DB *gorm.DB
 
 func ConnectToDB(ctx context.Context) *gorm.DB {
-    dsn := fmt.Sprintf(
-        "host=%s user=%s password=%s dbname=%s port=%s sslmode=disable TimeZone=UTC",
-        os.Getenv("DB_HOST"), os.Getenv("DB_USER"), os.Getenv("DB_PASSWORD"),
-        os.Getenv("DB_NAME"), os.Getenv("DB_PORT"),
-    )
-    db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{})
-    if err != nil {
-        panic(fmt.Sprintf("Failed to connect to database: %v", err))
-    }
-    // AutoMigrate creates or updates the table schema automatically on startup
-    if err := db.AutoMigrate(&models.Book{}); err != nil {
-        panic(fmt.Sprintf("Failed to auto-migrate: %v", err))
-    }
-    DB = db
-    return db
+	host := os.Getenv("DB_HOST")
+	user := os.Getenv("DB_USER")
+	password := os.Getenv("DB_PASSWORD")
+	dbname := os.Getenv("DB_NAME")
+	port := os.Getenv("DB_PORT")
+
+	dsn := fmt.Sprintf(
+		"host=%s user=%s password=%s dbname=%s port=%s sslmode=disable TimeZone=UTC",
+		host, user, password, dbname, port,
+	)
+
+	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{})
+	if err != nil {
+		panic(fmt.Sprintf("Failed to connect to the database: %v", err))
+	}
+
+	// Auto-migrate the schema
+	if err := db.AutoMigrate(&models.Book{}); err != nil {
+		panic(fmt.Sprintf("Failed to auto-migrate: %v", err))
+	}
+
+	DB = db
+	return db
 }
 
-// GetAllBooksPaginated fetches books in pages for memory-efficient full sync.
-// page is 1-indexed. Order("id ASC") is required for consistent pagination.
-func GetAllBooksPaginated(ctx context.Context, page int, pageSize int) ([]models.Book, error) {
-    var books []models.Book
-    offset := (page - 1) * pageSize
-    err := DB.WithContext(ctx).
-        Offset(offset).Limit(pageSize).
-        Order("id ASC").
-        Find(&books).Error
-    return books, err
-}
-
-func GetTotalBooksCount(ctx context.Context) (int64, error) {
-    var count int64
-    err := DB.WithContext(ctx).Model(&models.Book{}).Count(&count).Error
-    return count, err
-}
-
-// GetBooksByUpdatedAtPaginated fetches only books modified since `since`.
-// Used by incremental sync to find what changed since the last run.
-func GetBooksByUpdatedAtPaginated(ctx context.Context, since time.Time, page int, pageSize int) ([]models.Book, error) {
-    var books []models.Book
-    offset := (page - 1) * pageSize
-    err := DB.WithContext(ctx).
-        Where("updated_at > ?", since).
-        Offset(offset).Limit(pageSize).
-        Order("updated_at ASC").
-        Find(&books).Error
-    return books, err
-}
-
-func GetUpdatedBooksCount(ctx context.Context, since time.Time) (int64, error) {
-    var count int64
-    err := DB.WithContext(ctx).Model(&models.Book{}).
-        Where("updated_at > ?", since).Count(&count).Error
-    return count, err
-}
-
-// GetDeletedBooks fetches soft-deleted rows using Unscoped() to bypass
-// GORM's automatic WHERE deleted_at IS NULL filter.
-func GetDeletedBooks(ctx context.Context, since time.Time) ([]models.Book, error) {
-    var books []models.Book
-    err := DB.WithContext(ctx).Unscoped().
-        Where("deleted_at IS NOT NULL").
-        Where("updated_at > ?", since).
-        Find(&books).Error
-    return books, err
-}
-
+// GetBookByID retrieves a single book by ID
 func GetBookByID(ctx context.Context, id uint) (*models.Book, error) {
-    var book models.Book
-    if err := DB.WithContext(ctx).First(&book, id).Error; err != nil {
-        return nil, err
-    }
-    return &book, nil
+	var book models.Book
+	if err := DB.WithContext(ctx).First(&book, id).Error; err != nil {
+		return nil, err
+	}
+	return &book, nil
 }
 
-func GetAllBooks(ctx context.Context) ([]models.Book, error) {
-    var books []models.Book
-    err := DB.WithContext(ctx).Find(&books).Error
-    return books, err
+// GetBooksByUpdatedAtPaginated uses an immutable ID cursor so edits cannot shift later pages.
+func GetBooksByUpdatedAtPaginated(ctx context.Context, since time.Time, lastID uint, limit int) ([]models.Book, error) {
+	var books []models.Book
+	query := DB.WithContext(ctx).Where("id > ?", lastID)
+	if !since.IsZero() {
+		query = query.Where("updated_at > ?", since)
+	}
+	err := query.Order("id ASC").Limit(limit).Find(&books).Error
+	return books, err
 }
 
+// GetAllBooksPaginated fetches books in pages for memory-efficient processing
+func GetAllBooksPaginated(ctx context.Context, page int, pageSize int) ([]models.Book, error) {
+	var books []models.Book
+	offset := (page - 1) * pageSize
+	err := DB.WithContext(ctx).
+		Offset(offset).
+		Limit(pageSize).
+		Order("id ASC").
+		Find(&books).Error
+	return books, err
+}
+
+// GetTotalBooksCount returns the total number of books in the database
+func GetTotalBooksCount(ctx context.Context) (int64, error) {
+	var count int64
+	err := DB.WithContext(ctx).Model(&models.Book{}).Count(&count).Error
+	return count, err
+}
+
+// GetDeletedBookIDs returns one page of IDs, including rows hidden by GORM.
+func GetDeletedBookIDs(ctx context.Context, since time.Time, lastID uint, limit int) ([]uint, error) {
+	var ids []uint
+	err := DB.WithContext(ctx).Unscoped().Model(&models.Book{}).
+		Where("deleted_at > ? AND id > ?", since, lastID).
+		Order("id ASC").Limit(limit).Pluck("id", &ids).Error
+	return ids, err
+}
+
+// SaveBook creates or updates a book
 func SaveBook(ctx context.Context, book *models.Book) error {
-    return DB.WithContext(ctx).Save(book).Error
+	return DB.WithContext(ctx).Save(book).Error
 }
 
+// DeleteBook performs soft delete
 func DeleteBook(ctx context.Context, id uint) error {
-    return DB.WithContext(ctx).Delete(&models.Book{}, id).Error
+	return DB.WithContext(ctx).Delete(&models.Book{}, id).Error
 }
+
 ```
+
+:::
 
 The `Order("id ASC")` in `GetAllBooksPaginated` is essential. Without a consistent sort order, the database can return rows in a different order between queries, causing records to be silently skipped or duplicated across pages.
 
 ## Step 9: Set up automatic collection creation
 
+### Why use a string array for authors?
+
+Storing each author as a separate value in a string array lets you search for either author and get counts for each name.
+
+```go
+{Name: "authors", Type: "string[]", Facet: pointer.True()},
+```
+
+For example, *The Go Programming Language* counts once under Alan Donovan and once under Brian Kernighan. We use `ratings_count` to break ties between equally relevant books.
+
 Add this to `search/collections.go`:
+
+::: details View search/collections.go
 
 ```go
 package search
 
 import (
-    "context"
-    "fmt"
-    "log"
+	"context"
+	"fmt"
+	"log"
 
-    "github.com/<yourusername>/typesense-gin-full-text-search/config"
-    "github.com/typesense/typesense-go/v4/typesense/api"
-    "github.com/typesense/typesense-go/v4/typesense/api/pointer"
+	"github.com/typesense/code-samples/typesense-gin-full-text-search/config"
+	"github.com/typesense/typesense-go/v4/typesense/api"
+	"github.com/typesense/typesense-go/v4/typesense/api/pointer"
 )
 
-// InitializeCollections ensures the books collection exists. Safe to call on every startup.
+// InitializeCollections ensures all required collections exist
+// This is idempotent - safe to call multiple times
 func InitializeCollections(ctx context.Context) error {
-    log.Println("Initializing Typesense collections...")
+	log.Println("Initializing Typesense collections...")
 
-    booksSchema := &api.CollectionSchema{
-        Name: config.BookCollection,
-        Fields: []api.Field{
-            {Name: "title", Type: "string", Facet: pointer.False()},
-            {Name: "authors", Type: "string[]", Facet: pointer.True()},
-            {Name: "publication_year", Type: "int32", Facet: pointer.True()},
-            {Name: "average_rating", Type: "float", Facet: pointer.True()},
-            {Name: "image_url", Type: "string", Facet: pointer.False()},
-            {Name: "ratings_count", Type: "int32", Facet: pointer.True()},
-        },
-        DefaultSortingField: pointer.String("ratings_count"),
-    }
+	booksSchema := &api.CollectionSchema{
+		Name: config.BookCollection,
+		Fields: []api.Field{
+			{Name: "title", Type: "string", Facet: pointer.False()},
+			{Name: "authors", Type: "string[]", Facet: pointer.True()},
+			{Name: "publication_year", Type: "int32", Facet: pointer.True()},
+			{Name: "average_rating", Type: "float", Facet: pointer.True()},
+			{Name: "image_url", Type: "string", Facet: pointer.False()},
+			{Name: "ratings_count", Type: "int32", Facet: pointer.True()},
+		},
+		DefaultSortingField: pointer.String("ratings_count"),
+	}
 
-    _, err := Client.Collection(config.BookCollection).Retrieve(ctx)
-    if err != nil {
-        log.Printf("Collection '%s' not found, creating...", config.BookCollection)
-        if _, err = Client.Collections().Create(ctx, booksSchema); err != nil {
-            return fmt.Errorf("failed to create collection: %w", err)
-        }
-        log.Printf("Collection '%s' created successfully", config.BookCollection)
-    } else {
-        log.Printf("Collection '%s' already exists, skipping creation", config.BookCollection)
-    }
+	_, err := Client.Collection(config.BookCollection).Retrieve(ctx)
+	if err != nil {
+		log.Printf("Collection '%s' not found, creating...", config.BookCollection)
+		_, err = Client.Collections().Create(ctx, booksSchema)
+		if err != nil {
+			return fmt.Errorf("failed to create collection '%s': %w", config.BookCollection, err)
+		}
+		log.Printf("Collection '%s' created successfully", config.BookCollection)
+	} else {
+		log.Printf("Collection '%s' already exists, skipping creation", config.BookCollection)
+	}
 
-    return nil
-}
-
-// CollectionDocumentCount returns the number of documents in the books collection.
-// Returns 0 on any error (treated as empty).
-func CollectionDocumentCount(ctx context.Context) int64 {
-    coll, err := Client.Collection(config.BookCollection).Retrieve(ctx)
-    if err != nil || coll.NumDocuments == nil {
-        return 0
-    }
-    return *coll.NumDocuments
+	return nil
 }
 ```
 
-This function:
+:::
+
+`InitializeCollections` does the following.
 
 - **Checks if the collection exists** by trying to retrieve it
 - **Creates it if missing** with the defined schema
 - **Skips creation if it already exists** (idempotent behavior)
 - **Returns errors** for proper error handling
 
-Fields marked `Facet: pointer.True()` can be used for filtering and aggregation in search results (e.g. "all books by a given author published after 2000"). `DefaultSortingField` sets the tiebreaker when two results have the same relevance score.
-
 ## Step 10: Implement paginated sync from PostgreSQL to Typesense
 
-Add this to `search/sync.go`.
+Create `search/sync.go` using the complete file below.
+
+Let's say we've read the first 1,000 books and someone edits book 1. If we sorted by `updated_at`, that edit could move book 1 to the end of the list. Skipping the first 1,000 rows would now skip book 1,001. Instead, we order by ID and ask for `id > 1000`.
 
 This file implements two sync patterns that work together:
 
-**Paginated full sync** - When syncing for the first time, or after a long outage, there may be thousands or millions of records to index. Loading them all into memory at once would cause out-of-memory crashes on large datasets. Instead, `SyncAllBooksToTypesense` fetches 1,000 rows at a time from PostgreSQL, converts them to Typesense documents, sends that batch to Typesense, then moves to the next page. Memory usage stays flat at roughly one page of data regardless of how large the table grows.
+**Paginated full sync** - When syncing for the first time, or after a long outage, there may be thousands or millions of records to index. Loading them all into memory at once would cause out-of-memory crashes on large datasets. Instead, the first run calls `SyncBooksToTypesense` with a zero `lastSyncTime` (which matches every row), and it fetches 1,000 rows at a time from PostgreSQL, converts them to Typesense documents, sends that batch to Typesense, then moves to the next page. Memory usage stays flat at roughly one page of data regardless of how large the table grows.
 
-**Incremental sync** - On every subsequent run, `SyncBooksToTypesense` only fetches records whose `updated_at` timestamp is newer than `lastSyncTime` - the timestamp of the last successful sync. This avoids re-indexing the entire dataset on every tick. For a table with 1 million books where only 50 changed in the last 60 seconds, only those 50 are fetched and sent to Typesense. The `lastSyncTime` is updated to `time.Now()` at the end of each successful run, so the next run picks up from exactly where this one left off.
+**Incremental sync** - On every subsequent run, `SyncBooksToTypesense` only fetches records whose `updated_at` timestamp is newer than `lastSyncTime` - the timestamp of the last successful sync. This avoids re-indexing the entire dataset on every tick. For a table with 1 million books where only 50 changed in the last 60 seconds, only those 50 are fetched and sent to Typesense. After a successful run, we set `lastSyncTime` to the time the run started, so the next run picks up changes made during the sync.
+
+### Why use an upsert?
+
+The request handler and the background worker can both send *The Go Programming Language* to Typesense. A second `create` with ID `"book_1"` would fail. An `upsert` creates the document if it's missing or replaces it if it exists. That's why we send the complete book even when only the rating count changes.
+
+```go
+upsertAction := api.IndexAction("upsert")
+importParams := &api.ImportDocumentsParams{
+	BatchSize: pointer.Int(cfg.BatchSize),
+	Action:    &upsertAction,
+}
+
+results, err := Client.Collection(config.BookCollection).Documents().Import(ctx, documents, importParams)
+```
+
+The import endpoint returns a result for each document. If one book fails, the worker still processes later pages and soft deletes, then keeps the previous sync time. The next run retries all changes since then, including the books that were already indexed.
+
+::: details View search/sync.go
 
 ```go
 package search
 
 import (
-    "context"
-    "fmt"
-    "log"
-    "sync"
-    "time"
+	"context"
+	"fmt"
+	"log"
+	"strings"
+	"sync"
+	"time"
 
-    "github.com/<yourusername>/typesense-gin-full-text-search/config"
-    "github.com/<yourusername>/typesense-gin-full-text-search/models"
-    "github.com/<yourusername>/typesense-gin-full-text-search/store"
-    "github.com/typesense/typesense-go/v4/typesense/api"
-    "github.com/typesense/typesense-go/v4/typesense/api/pointer"
+	"github.com/typesense/code-samples/typesense-gin-full-text-search/config"
+	"github.com/typesense/code-samples/typesense-gin-full-text-search/models"
+	"github.com/typesense/code-samples/typesense-gin-full-text-search/store"
+	"github.com/typesense/typesense-go/v4/typesense/api"
+	"github.com/typesense/typesense-go/v4/typesense/api/pointer"
 )
 
+// SyncConfig holds configuration for the sync process
 type SyncConfig struct {
-    BatchSize        int // Documents per Typesense import API call
-    PageSize         int // Records fetched per PostgreSQL query
-    SyncIntervalSec  int
-    EnableSoftDelete bool
+	BatchSize        int // Typesense import batch size (documents per API call)
+	PageSize         int // Database pagination size (records fetched per query)
+	SyncIntervalSec  int
+	EnableSoftDelete bool
 }
 
+// DefaultSyncConfig returns default sync configuration
 func DefaultSyncConfig() *SyncConfig {
-    return &SyncConfig{
-        BatchSize:       1000,
-        PageSize:        1000,
-        SyncIntervalSec: 60,
-    }
+	return &SyncConfig{
+		BatchSize:       1000,
+		PageSize:        1000,
+		SyncIntervalSec: 60,
+	}
 }
 
-// SyncBooksToTypesense incrementally syncs books modified since lastSyncTime.
-// Returns the new sync timestamp to persist after a successful run.
+// SyncBooksToTypesense incrementally syncs books modified since lastSyncTime
 func SyncBooksToTypesense(ctx context.Context, lastSyncTime time.Time) (time.Time, error) {
-    log.Printf("Starting incremental sync since %s", lastSyncTime.Format(time.RFC3339))
-    cfg := DefaultSyncConfig()
+	newSyncTime := time.Now()
+	log.Printf("Starting incremental sync from database to Typesense since %s", lastSyncTime.Format(time.RFC3339))
 
-    updatedCount, err := store.GetUpdatedBooksCount(ctx, lastSyncTime)
-    if err != nil {
-        return lastSyncTime, fmt.Errorf("failed to count updated books: %w", err)
-    }
-    if updatedCount == 0 {
-        log.Println("No changes to sync")
-        return time.Now(), nil
-    }
+	cfg := DefaultSyncConfig()
 
-    totalPages := int((updatedCount + int64(cfg.PageSize) - 1) / int64(cfg.PageSize))
-    log.Printf("Found %d books to sync (processing in batches of %d)", updatedCount, cfg.PageSize)
-    log.Printf("Will process %d pages", totalPages)
+	var lastID uint
+	totalSuccess, totalFailure := 0, 0
+	for {
+		books, err := store.GetBooksByUpdatedAtPaginated(ctx, lastSyncTime, lastID, cfg.PageSize)
+		if err != nil {
+			return lastSyncTime, fmt.Errorf("failed to fetch books after %d: %w", lastID, err)
+		}
+		if len(books) == 0 {
+			break
+		}
+		lastID = books[len(books)-1].ID
+		log.Printf("Processing %d books through ID %d", len(books), lastID)
 
-    totalSuccess, totalFailure := 0, 0
+		documents := make([]any, 0, len(books))
+		for _, book := range books {
+			documents = append(documents, BookToDocument(book))
+		}
 
-    for page := 1; page <= totalPages; page++ {
-        log.Printf("Processing page %d/%d...", page, totalPages)
+		upsertAction := api.IndexAction("upsert")
+		importParams := &api.ImportDocumentsParams{
+			BatchSize: pointer.Int(cfg.BatchSize),
+			Action:    &upsertAction,
+		}
 
-        books, err := store.GetBooksByUpdatedAtPaginated(ctx, lastSyncTime, page, cfg.PageSize)
-        if err != nil {
-            return lastSyncTime, fmt.Errorf("failed to fetch page %d: %w", page, err)
-        }
-        if len(books) == 0 {
-            break
-        }
-        log.Printf("Fetched %d books from page %d", len(books), page)
+		results, err := Client.Collection(config.BookCollection).Documents().Import(ctx, documents, importParams)
+		if err != nil || len(results) != len(books) {
+			log.Printf("Import failed or incomplete for books %d through %d: %v", books[0].ID, lastID, err)
+			totalFailure += len(books)
+			continue
+		}
+		for i, result := range results {
+			if result.Success {
+				totalSuccess++
+			} else {
+				totalFailure++
+				log.Printf("Sync failed for book %d: %v", books[i].ID, result.Error)
+			}
+		}
+	}
+	log.Printf("Incremental sync completed: %d documents upserted, %d failed out of %d total",
+		totalSuccess, totalFailure, totalSuccess+totalFailure)
 
-        documents := make([]any, 0, len(books))
-        for _, book := range books {
-            documents = append(documents, map[string]any{
-                "id":               book.GetTypesenseID(),
-                "title":            book.Title,
-                "authors":          book.Authors,
-                "publication_year": book.PublicationYear,
-                "average_rating":   book.AverageRating,
-                "image_url":        book.ImageUrl,
-                "ratings_count":    book.RatingsCount,
-            })
-        }
+	if totalFailure > 0 {
+		return lastSyncTime, fmt.Errorf("%d documents failed to import", totalFailure)
+	}
 
-        // "upsert" inserts new docs and replaces existing ones - idempotent
-        upsertAction := api.IndexAction("upsert")
-        importParams := &api.ImportDocumentsParams{
-            BatchSize: pointer.Int(cfg.BatchSize),
-            Action:    &upsertAction,
-        }
-
-        results, err := Client.Collection(config.BookCollection).Documents().Import(ctx, documents, importParams)
-        if err != nil {
-            return lastSyncTime, fmt.Errorf("import failed on page %d: %w", page, err)
-        }
-
-        pageSuccess, pageFailure := 0, 0
-        for _, result := range results {
-            if result.Success {
-                pageSuccess++
-            } else {
-                pageFailure++
-                if totalFailure+pageFailure <= 5 {
-                    log.Printf("Sync error for document %s: %s", result.Id, result.Error)
-                }
-            }
-        }
-        totalSuccess += pageSuccess
-        totalFailure += pageFailure
-        log.Printf("Page %d/%d completed: %d succeeded, %d failed (Total: %d succeeded, %d failed)",
-            page, totalPages, pageSuccess, pageFailure, totalSuccess, totalFailure)
-    }
-
-    log.Printf("Incremental sync completed: %d upserted, %d failed out of %d total",
-        totalSuccess, totalFailure, updatedCount)
-
-    newSyncTime := time.Now()
-    log.Printf("Last sync time updated to: %s", newSyncTime.Format(time.RFC3339))
-    return newSyncTime, nil
+	return newSyncTime, nil
 }
 
-// SyncSingleBookToTypesense upserts one book immediately for real-time sync.
-func SyncSingleBookToTypesense(ctx context.Context, book models.Book) error {
-    doc := map[string]any{
-        "id": book.GetTypesenseID(), "title": book.Title,
-        "authors": book.Authors, "publication_year": book.PublicationYear,
-        "average_rating": book.AverageRating, "image_url": book.ImageUrl,
-        "ratings_count": book.RatingsCount,
-    }
-    _, err := Client.Collection(config.BookCollection).Documents().Upsert(ctx, doc, &api.DocumentIndexParameters{})
-    return err
-}
-
-// SyncSingleBookDeletionToTypesense removes one book from Typesense immediately.
-func SyncSingleBookDeletionToTypesense(ctx context.Context, bookID uint) error {
-    _, err := Client.Collection(config.BookCollection).Document(fmt.Sprintf("book_%d", bookID)).Delete(ctx)
-    return err
-}
-
-// SyncSoftDeletesToTypesense removes a batch of soft-deleted books from Typesense.
+// SyncSoftDeletesToTypesense removes deleted books from Typesense
 func SyncSoftDeletesToTypesense(ctx context.Context, deletedBookIDs []uint) error {
-    if len(deletedBookIDs) == 0 {
-        return nil
-    }
-    ids := make([]string, 0, len(deletedBookIDs))
-    for _, id := range deletedBookIDs {
-        ids = append(ids, fmt.Sprintf("book_%d", id))
-    }
-    filterBy := "id:=[" + strings.Join(ids, ",") + "]"
-    _, err := Client.Collection(config.BookCollection).Documents().Delete(ctx, &api.DeleteDocumentsParams{
-        FilterBy: pointer.String(filterBy),
-    })
-    return err
+	if len(deletedBookIDs) == 0 {
+		return nil
+	}
+
+	idStrings := make([]string, 0, len(deletedBookIDs))
+	for _, id := range deletedBookIDs {
+		idStrings = append(idStrings, fmt.Sprintf("book_%d", id))
+	}
+
+	filterBy := fmt.Sprintf("id:=[%s]", strings.Join(idStrings, ","))
+
+	log.Printf("Deleting %d documents from Typesense", len(deletedBookIDs))
+
+	_, err := Client.Collection(config.BookCollection).Documents().Delete(ctx, &api.DeleteDocumentsParams{
+		FilterBy: pointer.String(filterBy),
+	})
+
+	if err != nil {
+		return fmt.Errorf("failed to delete documents from Typesense: %w", err)
+	}
+
+	log.Printf("Successfully deleted %d documents from Typesense", len(deletedBookIDs))
+	return nil
 }
 
-// SyncState holds shared sync state - protected by a mutex for goroutine safety.
+// BookToDocument converts a Book model to a Typesense document map
+func BookToDocument(book models.Book) map[string]any {
+	return map[string]any{
+		"id":               book.GetTypesenseID(),
+		"title":            book.Title,
+		"authors":          book.Authors,
+		"publication_year": book.PublicationYear,
+		"average_rating":   book.AverageRating,
+		"image_url":        book.ImageUrl,
+		"ratings_count":    book.RatingsCount,
+	}
+}
+
+// SyncSingleBookToTypesense upserts a single book in Typesense (for real-time sync)
+func SyncSingleBookToTypesense(ctx context.Context, book models.Book) error {
+	doc := BookToDocument(book)
+
+	_, err := Client.Collection(config.BookCollection).Documents().Upsert(ctx, doc, &api.DocumentIndexParameters{})
+	if err != nil {
+		return fmt.Errorf("failed to upsert book to Typesense: %w", err)
+	}
+
+	log.Printf("Synced single book to Typesense: ID=%d, Title=%s", book.ID, book.Title)
+	return nil
+}
+
+// SyncSingleBookDeletionToTypesense deletes a single book from Typesense
+func SyncSingleBookDeletionToTypesense(ctx context.Context, bookID uint) error {
+	documentID := fmt.Sprintf("book_%d", bookID)
+
+	_, err := Client.Collection(config.BookCollection).Document(documentID).Delete(ctx)
+	if err != nil {
+		return fmt.Errorf("failed to delete book from Typesense: %w", err)
+	}
+
+	log.Printf("Deleted book from Typesense: ID=%d", bookID)
+	return nil
+}
+
+// SyncState tracks the current sync state
 type SyncState struct {
-    LastSyncTime      time.Time
-    SyncWorkerRunning bool
-    mu                sync.RWMutex
+	LastSyncTime      time.Time
+	SyncWorkerRunning bool
+	mu                sync.RWMutex
 }
 
 var globalSyncState = &SyncState{}
 
+// GetLastSyncTime returns the last sync time
 func GetLastSyncTime() time.Time {
-    globalSyncState.mu.RLock()
-    defer globalSyncState.mu.RUnlock()
-    return globalSyncState.LastSyncTime
+	globalSyncState.mu.RLock()
+	defer globalSyncState.mu.RUnlock()
+	return globalSyncState.LastSyncTime
 }
 
+// SetLastSyncTime updates the last sync time
 func SetLastSyncTime(t time.Time) {
-    globalSyncState.mu.Lock()
-    defer globalSyncState.mu.Unlock()
-    globalSyncState.LastSyncTime = t
+	globalSyncState.mu.Lock()
+	defer globalSyncState.mu.Unlock()
+	globalSyncState.LastSyncTime = t
 }
 
+// SetSyncWorkerRunning updates the sync worker status
 func SetSyncWorkerRunning(running bool) {
-    globalSyncState.mu.Lock()
-    defer globalSyncState.mu.Unlock()
-    globalSyncState.SyncWorkerRunning = running
+	globalSyncState.mu.Lock()
+	defer globalSyncState.mu.Unlock()
+	globalSyncState.SyncWorkerRunning = running
 }
 
+// IsSyncWorkerRunning returns whether the sync worker is running
 func IsSyncWorkerRunning() bool {
-    globalSyncState.mu.RLock()
-    defer globalSyncState.mu.RUnlock()
-    return globalSyncState.SyncWorkerRunning
+	globalSyncState.mu.RLock()
+	defer globalSyncState.mu.RUnlock()
+	return globalSyncState.SyncWorkerRunning
 }
 ```
 
-- The `upsert` action makes sync idempotent - running it twice on the same data produces the same result with no duplicates.
-- Batching operates at two levels: `PageSize` is how many rows are fetched per PostgreSQL query, `BatchSize` is how many documents are sent per Typesense API call.
-- `SyncState` uses a `sync.RWMutex` because `lastSyncTime` is read and written from both the background worker goroutine and the `/sync` HTTP endpoint - the mutex prevents race conditions between them.
+:::
+
+- Batching operates at two levels: `PageSize` is how many rows are fetched per PostgreSQL query, `BatchSize` is how many documents Typesense processes at a time during import.
+- `SyncState` uses a `sync.RWMutex` to protect reads and writes to `lastSyncTime`. A separate mutex in `RunSync` keeps manual and scheduled runs from overlapping within the same process.
+- `BookToDocument` builds the Typesense document for a book, and every sync path uses it.
 
 ## Step 11: Add the background sync worker
 
@@ -720,369 +822,503 @@ Add this to `search/worker.go`.
 
 Think of `StartSyncWorker` as a background job that wakes up every 60 seconds, syncs any changed books to Typesense, then goes back to sleep. It runs in its own goroutine so the HTTP server handles requests at the same time - the two never block each other.
 
-On startup, the worker checks whether Typesense already has data before deciding how to sync:
+The sync timestamp lives in memory. On startup, Gin starts from zero time even when Typesense already has documents. It upserts all active books and removes soft-deleted books. This picks up edits and deletions made while the server was offline.
 
-- **Typesense is empty** (first run or fresh instance): runs a full sync from zero time - all records from PostgreSQL are pushed to Typesense.
-- **Typesense already has data** (server restart): seeds `lastSyncTime` from `MAX(updated_at)` of the PostgreSQL table, then runs an incremental sync - only records changed since that timestamp are synced. This avoids re-syncing thousands of already-indexed records on every restart.
+Startup, scheduled and manual syncs all call `RunSync`. The mutex prevents two runs in the same process from overlapping. Notice that we save the new timestamp only after both steps succeed.
 
-Calling `StopSyncWorker()` cancels the context, which causes the `select` to exit cleanly - no leaked goroutines.
+```go
+func RunSync(ctx context.Context, includeDeletes bool) (time.Time, int, error) {
+	syncRunMu.Lock()
+	defer syncRunMu.Unlock()
+
+	lastSyncTime := GetLastSyncTime()
+	newSyncTime, importErr := SyncBooksToTypesense(ctx, lastSyncTime)
+	var deleteErr error
+	deletedCount := 0
+	if includeDeletes {
+		deletedCount, deleteErr = syncSoftDeletes(ctx, lastSyncTime)
+	}
+	if err := errors.Join(importErr, deleteErr); err != nil {
+		return lastSyncTime, deletedCount, err
+	}
+	SetLastSyncTime(newSyncTime)
+	return newSyncTime, deletedCount, nil
+}
+```
+
+Calling `StopSyncWorker()` cancels the context and lets the worker exit.
+
+::: details View search/worker.go
 
 ```go
 package search
 
 import (
-    "context"
-    "log"
-    "sync"
-    "time"
+	"context"
+	"errors"
+	"log"
+	"sync"
+	"time"
 
-    "github.com/<yourusername>/typesense-gin-full-text-search/models"
-    "github.com/<yourusername>/typesense-gin-full-text-search/store"
+	"github.com/typesense/code-samples/typesense-gin-full-text-search/models"
+	"github.com/typesense/code-samples/typesense-gin-full-text-search/store"
 )
 
 var (
-    workerCtx         context.Context
-    workerCancel      context.CancelFunc
-    workerStartedOnce sync.Once
+	workerCtx    context.Context
+	workerCancel context.CancelFunc
+	syncRunMu    sync.Mutex
 )
 
-// StartSyncWorker runs in a goroutine and syncs the database to Typesense
-// on a fixed interval. Call via: go search.StartSyncWorker(ctx, config)
+// StartSyncWorker starts a background worker that periodically syncs database changes to Typesense
 func StartSyncWorker(ctx context.Context, cfg *SyncConfig) {
-    workerCtx, workerCancel = context.WithCancel(ctx)
-    SetSyncWorkerRunning(true)
-    log.Printf("Starting sync worker with interval: %d seconds", cfg.SyncIntervalSec)
+	workerCtx, workerCancel = context.WithCancel(ctx)
+	SetSyncWorkerRunning(true)
 
-    workerStartedOnce.Do(func() {
-        time.Sleep(2 * time.Second)
+	log.Printf("Starting sync worker with interval: %d seconds", cfg.SyncIntervalSec)
 
-        if CollectionDocumentCount(workerCtx) > 0 {
-            // Typesense already has data - seed from DB's latest updated_at
-            // so we only pick up records changed since the last known state.
-            if latest, err := store.GetLatestUpdatedAt(workerCtx); err == nil && !latest.IsZero() {
-                SetLastSyncTime(latest)
-                log.Printf("Typesense already populated, seeding sync time from DB: %s", latest.Format(time.RFC3339))
-            }
-        } else {
-            // Typesense is empty - full sync from zero time
-            log.Printf("Typesense collection is empty, running full sync")
-        }
+	// The in-memory checkpoint starts at zero, even if Typesense already has books.
+	if syncedAt, _, err := RunSync(workerCtx, cfg.EnableSoftDelete); err != nil {
+		log.Printf("Initial sync failed: %v", err)
+	} else {
+		log.Printf("Initial sync completed at %s", syncedAt.Format(time.RFC3339))
+	}
 
-        lastSyncTime := GetLastSyncTime()
-        if newSyncTime, err := SyncBooksToTypesense(workerCtx, lastSyncTime); err != nil {
-            log.Printf("Initial sync failed: %v", err)
-        } else {
-            SetLastSyncTime(newSyncTime)
-            log.Printf("Initial sync completed at %s", newSyncTime.Format(time.RFC3339))
-        }
-    })
+	ticker := time.NewTicker(time.Duration(cfg.SyncIntervalSec) * time.Second)
+	defer ticker.Stop()
 
-    // Periodic sync loop - starts after the initial sync above completes.
-    ticker := time.NewTicker(time.Duration(cfg.SyncIntervalSec) * time.Second)
-    defer ticker.Stop()
-
-    for {
-        select {
-        case <-ticker.C:
-            log.Printf("Running periodic sync...")
-            lastSyncTime := GetLastSyncTime()
-            if newSyncTime, err := SyncBooksToTypesense(workerCtx, lastSyncTime); err != nil {
-                log.Printf("Periodic sync failed: %v", err)
-                // Do NOT update lastSyncTime on failure - next tick retries from same checkpoint
-            } else {
-                SetLastSyncTime(newSyncTime)
-            }
-            if cfg.EnableSoftDelete {
-                if err := handleSoftDeletes(workerCtx, lastSyncTime); err != nil {
-                    log.Printf("Soft delete sync failed: %v", err)
-                }
-            }
-        case <-workerCtx.Done():
-            log.Println("Sync worker stopped")
-            SetSyncWorkerRunning(false)
-            return
-        }
-    }
+	for {
+		select {
+		case <-ticker.C:
+			log.Printf("Running periodic sync...")
+			if _, _, err := RunSync(workerCtx, cfg.EnableSoftDelete); err != nil {
+				log.Printf("Periodic sync failed: %v", err)
+			}
+		case <-workerCtx.Done():
+			log.Println("Sync worker stopped")
+			SetSyncWorkerRunning(false)
+			return
+		}
+	}
 }
 
+// StopSyncWorker stops the background sync worker
 func StopSyncWorker() {
-    if workerCancel != nil {
-        workerCancel()
-    }
+	if workerCancel != nil {
+		workerCancel()
+	}
 }
 
-// handleSoftDeletes receives the lastSyncTime captured before the upsert sync ran,
-// so that any deletions which occurred in that same window are not missed.
-func handleSoftDeletes(ctx context.Context, lastSyncTime time.Time) error {
-    deletedBooks, err := store.GetDeletedBooks(ctx, lastSyncTime)
-    if err != nil {
-        return err
-    }
-    if len(deletedBooks) == 0 {
-        return nil
-    }
-    deletedIDs := make([]uint, 0, len(deletedBooks))
-    for _, book := range deletedBooks {
-        deletedIDs = append(deletedIDs, book.ID)
-    }
-    log.Printf("Found %d soft-deleted books to sync to Typesense", len(deletedIDs))
-    if err := SyncSoftDeletesToTypesense(ctx, deletedIDs); err != nil {
-        return err
-    }
-    SetLastSyncTime(time.Now())
-    return nil
+// RunSync serializes startup, periodic and manual syncs within this process.
+func RunSync(ctx context.Context, includeDeletes bool) (time.Time, int, error) {
+	syncRunMu.Lock()
+	defer syncRunMu.Unlock()
+
+	lastSyncTime := GetLastSyncTime()
+	newSyncTime, importErr := SyncBooksToTypesense(ctx, lastSyncTime)
+	var deleteErr error
+	deletedCount := 0
+	if includeDeletes {
+		deletedCount, deleteErr = syncSoftDeletes(ctx, lastSyncTime)
+	}
+	if err := errors.Join(importErr, deleteErr); err != nil {
+		return lastSyncTime, deletedCount, err
+	}
+	SetLastSyncTime(newSyncTime)
+	return newSyncTime, deletedCount, nil
 }
 
-// SyncBookOnUpdate syncs a single book to Typesense immediately after a write.
+func syncSoftDeletes(ctx context.Context, since time.Time) (int, error) {
+	lastID := uint(0)
+	total := 0
+	for {
+		ids, err := store.GetDeletedBookIDs(ctx, since, lastID, DefaultSyncConfig().PageSize)
+		if err != nil || len(ids) == 0 {
+			return total, err
+		}
+		if err := SyncSoftDeletesToTypesense(ctx, ids); err != nil {
+			return total, err
+		}
+		total += len(ids)
+		lastID = ids[len(ids)-1]
+	}
+}
+
+// SyncBookOnUpdate handles real-time sync when a book is created or updated
 func SyncBookOnUpdate(ctx context.Context, book *models.Book) error {
-    if err := SyncSingleBookToTypesense(ctx, *book); err != nil {
-        return err
-    }
-    SetLastSyncTime(time.Now())
-    return nil
+	if err := SyncSingleBookToTypesense(ctx, *book); err != nil {
+		return err
+	}
+	return nil
 }
 
-// SyncBookDeletionOnDelete removes a book from Typesense immediately after delete.
+// SyncBookDeletionOnDelete handles real-time sync when a book is deleted
 func SyncBookDeletionOnDelete(ctx context.Context, bookID uint) error {
-    if err := SyncSingleBookDeletionToTypesense(ctx, bookID); err != nil {
-        return err
-    }
-    SetLastSyncTime(time.Now())
-    return nil
+	if err := SyncSingleBookDeletionToTypesense(ctx, bookID); err != nil {
+		return err
+	}
+	return nil
 }
 ```
 
-The error handling on the periodic sync is intentional: **only update `lastSyncTime` on success**. If a sync run fails partway through (e.g. Typesense is temporarily down), keeping the old timestamp means the next run retries all records from the same checkpoint. Updating it on failure would silently skip those records.
+:::
+
+Keeping the previous timestamp lets the worker retry missed changes when Typesense comes back online.
 
 ## Step 12: Build the CRUD API with real-time sync
 
 Add this to `routes/books.go`. Each write syncs to Typesense **asynchronously** in a goroutine so the HTTP response returns immediately without waiting for the Typesense call:
 
+::: details View routes/books.go
+
 ```go
 package routes
 
 import (
-    "context"
-    "log"
-    "net/http"
-    "strconv"
+	"context"
+	"fmt"
+	"log"
+	"net/http"
 
-    "github.com/gin-gonic/gin"
-    "github.com/<yourusername>/typesense-gin-full-text-search/models"
-    "github.com/<yourusername>/typesense-gin-full-text-search/search"
-    "github.com/<yourusername>/typesense-gin-full-text-search/store"
+	"github.com/gin-gonic/gin"
+	"github.com/typesense/code-samples/typesense-gin-full-text-search/models"
+	"github.com/typesense/code-samples/typesense-gin-full-text-search/search"
+	"github.com/typesense/code-samples/typesense-gin-full-text-search/store"
 )
 
+// SetupBookRoutes configures all book CRUD routes
 func SetupBookRoutes(router *gin.Engine) {
-    books := router.Group("/books")
-    {
-        books.POST("", createBook)
-        books.GET("/:id", getBook)
-        books.GET("", getAllBooks)
-        books.PUT("/:id", updateBook)
-        books.DELETE("/:id", deleteBook)
-    }
+	books := router.Group("/books")
+	{
+		books.POST("", createBook)
+		books.GET("/:id", getBook)
+		books.GET("", getAllBooks)
+		books.PUT("/:id", updateBook)
+		books.DELETE("/:id", deleteBook)
+	}
 }
 
+// createBook creates a new book in the database and syncs to Typesense
 func createBook(c *gin.Context) {
-    var book models.Book
-    if err := c.ShouldBindJSON(&book); err != nil {
-        c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid request body: " + err.Error()})
-        return
-    }
-    // 1. Write to PostgreSQL
-    if err := store.SaveBook(c.Request.Context(), &book); err != nil {
-        c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create book: " + err.Error()})
-        return
-    }
-    // 2. Sync to Typesense asynchronously
-    go func(bookCopy models.Book) {
-        if err := search.SyncBookOnUpdate(context.Background(), &bookCopy); err != nil {
-            log.Printf("Async Typesense sync failed for book %d: %v", bookCopy.ID, err)
-        }
-    }(book)
-    c.JSON(http.StatusCreated, gin.H{"message": "Book created successfully", "book": book})
+	var book models.Book
+
+	if err := c.ShouldBindJSON(&book); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": "Invalid request body: " + err.Error(),
+		})
+		return
+	}
+
+	// Save to database (source of truth)
+	if err := store.SaveBook(c.Request.Context(), &book); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": "Failed to create book: " + err.Error(),
+		})
+		return
+	}
+
+	// Sync to Typesense asynchronously (non-blocking)
+	go func(bookCopy models.Book) {
+		ctx := context.Background()
+		if err := search.SyncBookOnUpdate(ctx, &bookCopy); err != nil {
+			log.Printf("Async Typesense sync failed for book %d: %v", bookCopy.ID, err)
+		}
+	}(book)
+
+	c.JSON(http.StatusCreated, gin.H{
+		"message": "Book created successfully",
+		"book":    book,
+	})
 }
 
-func updateBook(c *gin.Context) {
-    id, err := strconv.ParseUint(c.Param("id"), 10, 32)
-    if err != nil {
-        c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid book ID"})
-        return
-    }
-    book, err := store.GetBookByID(c.Request.Context(), uint(id))
-    if err != nil {
-        c.JSON(http.StatusNotFound, gin.H{"error": "Book not found"})
-        return
-    }
-    if err := c.ShouldBindJSON(book); err != nil {
-        c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid request body: " + err.Error()})
-        return
-    }
-    book.ID = uint(id)
-    if err := store.SaveBook(c.Request.Context(), book); err != nil {
-        c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update book: " + err.Error()})
-        return
-    }
-    go func(bookCopy models.Book) {
-        if err := search.SyncBookOnUpdate(context.Background(), &bookCopy); err != nil {
-            log.Printf("Async Typesense sync failed for book %d: %v", bookCopy.ID, err)
-        }
-    }(*book)
-    c.JSON(http.StatusOK, gin.H{"message": "Book updated successfully", "book": book})
-}
-
-func deleteBook(c *gin.Context) {
-    id, err := strconv.ParseUint(c.Param("id"), 10, 32)
-    if err != nil {
-        c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid book ID"})
-        return
-    }
-    if _, err := store.GetBookByID(c.Request.Context(), uint(id)); err != nil {
-        c.JSON(http.StatusNotFound, gin.H{"error": "Book not found"})
-        return
-    }
-    // Soft delete in PostgreSQL (sets deleted_at, does not remove the row)
-    if err := store.DeleteBook(c.Request.Context(), uint(id)); err != nil {
-        c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete book: " + err.Error()})
-        return
-    }
-    // Remove from Typesense asynchronously
-    go func(bookID uint) {
-        if err := search.SyncBookDeletionOnDelete(context.Background(), bookID); err != nil {
-            log.Printf("Async Typesense deletion failed for book %d: %v", bookID, err)
-        }
-    }(uint(id))
-    c.JSON(http.StatusOK, gin.H{"message": "Book deleted successfully"})
-}
-
+// getBook retrieves a single book by ID
 func getBook(c *gin.Context) {
-    id, err := strconv.ParseUint(c.Param("id"), 10, 32)
-    if err != nil {
-        c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid book ID"})
-        return
-    }
-    book, err := store.GetBookByID(c.Request.Context(), uint(id))
-    if err != nil {
-        c.JSON(http.StatusNotFound, gin.H{"error": "Book not found"})
-        return
-    }
-    c.JSON(http.StatusOK, gin.H{"book": book})
+	var uri struct {
+		ID uint `uri:"id" binding:"required"`
+	}
+
+	if err := c.ShouldBindUri(&uri); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": "Invalid book ID",
+		})
+		return
+	}
+
+	book, err := store.GetBookByID(c.Request.Context(), uri.ID)
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{
+			"error": "Book not found",
+		})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"book": book,
+	})
 }
 
+// getAllBooks retrieves all books from the database with pagination
 func getAllBooks(c *gin.Context) {
-    books, err := store.GetAllBooks(c.Request.Context())
-    if err != nil {
-        c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch books: " + err.Error()})
-        return
-    }
-    c.JSON(http.StatusOK, gin.H{"count": len(books), "books": books})
+	// Parse pagination parameters
+	page := 1
+	pageSize := 100 // Default page size
+	if p := c.DefaultQuery("page", "1"); p != "" {
+		if _, err := fmt.Sscanf(p, "%d", &page); err != nil {
+			page = 1
+		}
+	}
+	if ps := c.DefaultQuery("page_size", "100"); ps != "" {
+		if _, err := fmt.Sscanf(ps, "%d", &pageSize); err != nil {
+			pageSize = 100
+		}
+	}
+
+	// Get total count for pagination metadata
+	totalCount, err := store.GetTotalBooksCount(c.Request.Context())
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": "Failed to fetch books count: " + err.Error(),
+		})
+		return
+	}
+
+	// Fetch paginated books
+	books, err := store.GetAllBooksPaginated(c.Request.Context(), page, pageSize)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": "Failed to fetch books: " + err.Error(),
+		})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"count":     len(books),
+		"total":     totalCount,
+		"page":      page,
+		"page_size": pageSize,
+		"books":     books,
+	})
+}
+
+// updateBook updates an existing book and syncs to Typesense
+func updateBook(c *gin.Context) {
+	var uri struct {
+		ID uint `uri:"id" binding:"required"`
+	}
+
+	if err := c.ShouldBindUri(&uri); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": "Invalid book ID",
+		})
+		return
+	}
+
+	// Fetch existing book
+	book, err := store.GetBookByID(c.Request.Context(), uri.ID)
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{
+			"error": "Book not found",
+		})
+		return
+	}
+
+	// Bind updated data directly to existing book
+	if err := c.ShouldBindJSON(&book); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": "Invalid request body: " + err.Error(),
+		})
+		return
+	}
+
+	// Preserve the ID (in case it was in the JSON)
+	book.ID = uri.ID
+
+	// Save to database
+	if err := store.SaveBook(c.Request.Context(), book); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": "Failed to update book: " + err.Error(),
+		})
+		return
+	}
+
+	// Sync to Typesense asynchronously (non-blocking)
+	go func(bookCopy models.Book) {
+		ctx := context.Background()
+		if err := search.SyncBookOnUpdate(ctx, &bookCopy); err != nil {
+			log.Printf("Async Typesense sync failed for book %d: %v", bookCopy.ID, err)
+		}
+	}(*book)
+
+	c.JSON(http.StatusOK, gin.H{
+		"message": "Book updated successfully",
+		"book":    book,
+	})
+}
+
+// deleteBook soft-deletes a book and removes it from Typesense
+func deleteBook(c *gin.Context) {
+	var uri struct {
+		ID uint `uri:"id" binding:"required"`
+	}
+
+	if err := c.ShouldBindUri(&uri); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": "Invalid book ID",
+		})
+		return
+	}
+
+	// Check if book exists
+	_, err := store.GetBookByID(c.Request.Context(), uri.ID)
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{
+			"error": "Book not found",
+		})
+		return
+	}
+
+	// Soft delete from database
+	if err := store.DeleteBook(c.Request.Context(), uri.ID); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": "Failed to delete book: " + err.Error(),
+		})
+		return
+	}
+
+	// Remove from Typesense asynchronously (non-blocking)
+	go func(bookID uint) {
+		ctx := context.Background()
+		if err := search.SyncBookDeletionOnDelete(ctx, bookID); err != nil {
+			log.Printf("Async Typesense deletion failed for book %d: %v", bookID, err)
+		}
+	}(uri.ID)
+
+	c.JSON(http.StatusOK, gin.H{
+		"message": "Book deleted successfully",
+	})
 }
 ```
+
+:::
 
 Passing `book` as a function argument to the goroutine captures its value at call time - this prevents a data race where the goroutine reads the variable after the handler has already returned and potentially modified it.
 
 ## Step 13: Build the search and sync routes
 
+### How does the search query work?
+
+We give the title a higher weight than the authors. `FacetBy` also asks Typesense to count the matching books by author, publication year and average rating.
+
+```go
+searchParams := &api.SearchCollectionParams{
+	Q:              pointer.String(query),
+	QueryBy:        pointer.String("title,authors"),
+	QueryByWeights: pointer.String("2,1"),
+	FacetBy:        pointer.String("authors,publication_year,average_rating"),
+}
+```
+
 Add this to `routes/search.go`:
+
+::: details View routes/search.go
 
 ```go
 package routes
 
 import (
-    "net/http"
-    "time"
+	"net/http"
+	"time"
 
-    "github.com/gin-gonic/gin"
-    "github.com/<yourusername>/typesense-gin-full-text-search/config"
-    "github.com/<yourusername>/typesense-gin-full-text-search/search"
-    "github.com/<yourusername>/typesense-gin-full-text-search/store"
-    "github.com/typesense/typesense-go/v4/typesense/api"
-    "github.com/typesense/typesense-go/v4/typesense/api/pointer"
+	"github.com/gin-gonic/gin"
+	"github.com/typesense/code-samples/typesense-gin-full-text-search/config"
+	"github.com/typesense/code-samples/typesense-gin-full-text-search/search"
+	"github.com/typesense/typesense-go/v4/typesense/api"
+	"github.com/typesense/typesense-go/v4/typesense/api/pointer"
 )
 
+// SetupSearchRoutes configures all search-related routes
 func SetupSearchRoutes(router *gin.Engine) {
-    router.GET("/search", searchBooks)
-    router.POST("/sync", syncDatabaseToTypesense)
-    router.GET("/sync/status", getSyncStatus)
+	// Simple search endpoint
+	router.GET("/search", searchBooks)
+
+	// Sync endpoints for database-to-Typesense synchronization
+	router.POST("/sync", syncDatabaseToTypesense)
+	router.GET("/sync/status", getSyncStatus)
 }
 
+// searchBooks handles the search request
 func searchBooks(c *gin.Context) {
-    query := c.Query("q")
-    if query == "" {
-        c.JSON(http.StatusBadRequest, gin.H{"error": "Search query 'q' is required"})
-        return
-    }
+	query := c.Query("q")
+	if query == "" {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": "Search query parameter 'q' is required",
+		})
+		return
+	}
 
-    searchParams := &api.SearchCollectionParams{
-        Q:              pointer.String(query),
-        QueryBy:        pointer.String("title,authors"),
-        QueryByWeights: pointer.String("2,1"),                                     // title matches rank 2x higher
-        FacetBy:        pointer.String("authors,publication_year,average_rating"), // aggregation counts for filters
-    }
+	// Create search parameters
+	searchParams := &api.SearchCollectionParams{
+		Q:              pointer.String(query),
+		QueryBy:        pointer.String("title,authors"),
+		QueryByWeights: pointer.String("2,1"),                                     // Title matches are weighted 2x more than author matches
+		FacetBy:        pointer.String("authors,publication_year,average_rating"), // Get facet counts for filtering
+	}
 
-    result, err := search.Client.Collection(config.BookCollection).Documents().Search(c.Request.Context(), searchParams)
-    if err != nil {
-        c.JSON(http.StatusInternalServerError, gin.H{"error": "Search failed: " + err.Error()})
-        return
-    }
+	// Perform search using the Typesense client
+	result, err := search.Client.Collection(config.BookCollection).Documents().Search(c.Request.Context(), searchParams)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": "Search failed: " + err.Error(),
+			"debug": gin.H{
+				"collection": config.BookCollection,
+				"query":      query,
+				"server_url": config.GetServerURL(),
+			},
+		})
+		return
+	}
 
-    c.JSON(http.StatusOK, gin.H{
-        "query":        query,
-        "results":      *result.Hits,
-        "found":        *result.Found,
-        "took":         result.SearchTimeMs,
-        "facet_counts": result.FacetCounts,
-    })
+	// Return search results
+	c.JSON(http.StatusOK, gin.H{
+		"query":        query,
+		"results":      *result.Hits,
+		"found":        *result.Found,
+		"took":         result.SearchTimeMs,
+		"facet_counts": result.FacetCounts,
+	})
 }
 
-// syncDatabaseToTypesense triggers an on-demand incremental sync.
-// Useful after bulk database changes without restarting the server.
+// syncDatabaseToTypesense triggers an immediate sync from database to Typesense
 func syncDatabaseToTypesense(c *gin.Context) {
-    ctx := c.Request.Context()
-    lastSyncTime := search.GetLastSyncTime()
+	newSyncTime, deletedCount, err := search.RunSync(c.Request.Context(), true)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error":   "Sync failed",
+			"message": err.Error(),
+		})
+		return
+	}
 
-    newSyncTime, err := search.SyncBooksToTypesense(ctx, lastSyncTime)
-    if err != nil {
-        c.JSON(http.StatusInternalServerError, gin.H{"error": "Sync failed", "message": err.Error()})
-        return
-    }
-
-    deletedBooks, err := store.GetDeletedBooks(ctx, lastSyncTime)
-    if err != nil {
-        c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch deleted books"})
-        return
-    }
-
-    if len(deletedBooks) > 0 {
-        deletedIDs := make([]uint, 0, len(deletedBooks))
-        for _, book := range deletedBooks {
-            deletedIDs = append(deletedIDs, book.ID)
-        }
-        if err := search.SyncSoftDeletesToTypesense(ctx, deletedIDs); err != nil {
-            c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to sync deletions"})
-            return
-        }
-    }
-
-    search.SetLastSyncTime(newSyncTime)
-    c.JSON(http.StatusOK, gin.H{
-        "message":      "Sync completed",
-        "newSyncTime":  newSyncTime.Format(time.RFC3339),
-        "syncedAt":     time.Now().Format(time.RFC3339),
-        "deletedBooks": len(deletedBooks),
-    })
+	c.JSON(http.StatusOK, gin.H{
+		"message":      "Sync completed",
+		"newSyncTime":  newSyncTime.Format(time.RFC3339),
+		"syncedAt":     time.Now().Format(time.RFC3339),
+		"deletedBooks": deletedCount,
+	})
 }
 
+// getSyncStatus returns the current sync status
 func getSyncStatus(c *gin.Context) {
-    c.JSON(http.StatusOK, gin.H{
-        "lastSyncTime":      search.GetLastSyncTime().Format(time.RFC3339),
-        "syncWorkerRunning": search.IsSyncWorkerRunning(),
-    })
+	lastSyncTime := search.GetLastSyncTime()
+
+	c.JSON(http.StatusOK, gin.H{
+		"lastSyncTime":      lastSyncTime.Format(time.RFC3339),
+		"syncWorkerRunning": search.IsSyncWorkerRunning(),
+	})
 }
 ```
 
-`QueryByWeights: pointer.String("2,1")` tells Typesense to weight `title` matches twice as heavily as `author` matches. `FacetBy` returns aggregated counts per author, year, and rating that your frontend can use to render filter sidebars. See the <RouterLink :to="`/${$site.themeConfig.typesenseLatestVersion}/api/search.html#search-parameters`">full list of search parameters</RouterLink> for more options.
+:::
 
 The Typesense API key never appears in the response - it stays safely on the server.
 
@@ -1090,74 +1326,88 @@ The Typesense API key never appears in the response - it stays safely on the ser
 
 Add this to `server.go`:
 
+::: details View server.go
+
 ```go
 package main
 
 import (
-    "context"
-    "log"
-    "time"
+	"context"
+	"log"
+	"time"
 
-    "github.com/gin-contrib/cors"
-    "github.com/gin-gonic/gin"
-    "github.com/<yourusername>/typesense-gin-full-text-search/config"
-    "github.com/<yourusername>/typesense-gin-full-text-search/routes"
-    "github.com/<yourusername>/typesense-gin-full-text-search/search"
-    "github.com/<yourusername>/typesense-gin-full-text-search/store"
+	"github.com/gin-contrib/cors"
+	"github.com/gin-gonic/gin"
+	"github.com/typesense/code-samples/typesense-gin-full-text-search/config"
+	"github.com/typesense/code-samples/typesense-gin-full-text-search/routes"
+	"github.com/typesense/code-samples/typesense-gin-full-text-search/search"
+	"github.com/typesense/code-samples/typesense-gin-full-text-search/store"
 )
 
 func main() {
-    // 1. Load .env and initialize env-dependent package variables
-    config.InitializeEnv()
+	// Initialize environment variables first (loads .env file)
+	config.InitializeEnv()
 
-    // 2. Create the Typesense client (reads env vars set above)
-    search.InitializeClient()
+	// Initialize Typesense client (depends on env vars being loaded)
+	search.InitializeClient()
 
-    // 3. Connect to PostgreSQL and auto-migrate the schema
-    store.ConnectToDB(context.Background())
+	// Connect to database
+	store.ConnectToDB(context.Background())
 
-    // 4. Ensure the Typesense collection exists (idempotent)
-    ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-    defer cancel()
-    if err := search.InitializeCollections(ctx); err != nil {
-        log.Fatalf("Failed to initialize collections: %v", err)
-    }
+	// Initialize collections before starting the server
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
 
-    router := gin.Default()
-    router.Use(cors.New(cors.Config{
-        AllowOrigins:     []string{"*"},
-        AllowMethods:     []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
-        AllowHeaders:     []string{"Origin", "Content-Type", "Accept", "Authorization"},
-        ExposeHeaders:    []string{"Content-Length"},
-        AllowCredentials: false,
-    }))
+	if err := search.InitializeCollections(ctx); err != nil {
+		log.Fatalf("Failed to initialize collections: %v", err)
+	}
 
-    router.GET("/ping", func(c *gin.Context) {
-        c.JSON(200, gin.H{"message": "pong"})
-    })
+	router := gin.Default()
 
-    routes.SetupSearchRoutes(router)
-    routes.SetupBookRoutes(router)
+	// CORS middleware
+	router.Use(cors.New(cors.Config{
+		AllowOrigins:     []string{"*"},
+		AllowMethods:     []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
+		AllowHeaders:     []string{"Origin", "Content-Type", "Accept", "Authorization"},
+		ExposeHeaders:    []string{"Content-Length"},
+		AllowCredentials: false,
+	}))
 
-    // Start background sync worker in its own goroutine.
-    // Without `go`, StartSyncWorker's infinite loop would block router.Run()
-    // from ever being reached.
-    syncConfig := search.DefaultSyncConfig()
-    syncConfig.EnableSoftDelete = true
-    go search.StartSyncWorker(context.Background(), syncConfig)
+	// Health check endpoint
+	router.GET("/ping", func(c *gin.Context) {
+		c.JSON(200, gin.H{
+			"message": "pong",
+		})
+	})
 
-    port := config.GetEnv("PORT", "3000")
-    log.Printf("Server starting on port %s", port)
-    log.Printf("Sync worker started with interval: %d seconds", syncConfig.SyncIntervalSec)
-    router.Run(":" + port)
+	// Setup search and sync routes
+	routes.SetupSearchRoutes(router)
+
+	// Setup book CRUD routes
+	routes.SetupBookRoutes(router)
+
+	// Start background sync worker
+	syncConfig := search.DefaultSyncConfig()
+	syncConfig.EnableSoftDelete = true
+	go search.StartSyncWorker(context.Background(), syncConfig)
+
+	port := config.GetEnv("PORT", "3000")
+	log.Printf("Server starting on port %s", port)
+	log.Printf("Sync worker started with interval: %d seconds", syncConfig.SyncIntervalSec)
+	router.Run(":" + port)
 }
 ```
+
+:::
 
 The `go search.StartSyncWorker(...)` is the key concurrency point. With `go`, the sync worker ticks in the background while Gin handles HTTP requests simultaneously.
 
 ## Step 15: Run your server
 
+Download the dependencies, which also writes `go.sum`, and start the server:
+
 ```bash
+go mod tidy
 go run server.go
 ```
 
@@ -1168,8 +1418,6 @@ Typesense Client created successfully
 Initializing Typesense collections...
 Collection 'books' not found, creating...
 Collection 'books' created successfully
-Starting sync worker with interval: 60 seconds
-Server starting on port 3000
 [GIN-debug] GET    /ping
 [GIN-debug] GET    /search
 [GIN-debug] POST   /sync
@@ -1179,24 +1427,23 @@ Server starting on port 3000
 [GIN-debug] GET    /books
 [GIN-debug] PUT    /books/:id
 [GIN-debug] DELETE /books/:id
+Server starting on port 3000
+Sync worker started with interval: 60 seconds
 [GIN-debug] Listening and serving HTTP on :3000
+Starting sync worker with interval: 60 seconds
+Starting incremental sync from database to Typesense since 0001-01-01T00:00:00Z
+Incremental sync completed: 0 documents upserted, 0 failed out of 0 total
+Initial sync completed at 2026-02-25T11:30:41+05:30
 ```
 
 For hot reload during development:
 
 ```bash
-go install github.com/githubnemo/CompileDaemon@latest
+go install github.com/githubnemo/CompileDaemon@v1.4.0
 CompileDaemon --build="go build -o server ." --command="./server"
 ```
 
 ## Testing the API
-
-**Search** - Typesense handles typos automatically:
-
-```bash
-curl "http://localhost:3000/search?q=harry+potter"
-curl "http://localhost:3000/search?q=tolkein"   # typo - still finds Tolkien
-```
 
 **Create a book** - syncs to Typesense in the background:
 
@@ -1213,6 +1460,27 @@ curl -X POST http://localhost:3000/books \
   }'
 ```
 
+**Search** - Typesense handles typos automatically:
+
+```bash
+curl "http://localhost:3000/search?q=go+programming"
+curl "http://localhost:3000/search?q=kernighen"   # typo - still finds Kernighan
+```
+
+Both searches should find *The Go Programming Language*. The second query uses `kernighen`, which matches *Brian Kernighan* despite the typo. In `facet_counts`, look for `authors`. On a fresh index, each author has a count of `1`. If you search before the goroutine finishes, try again once the book has been indexed.
+
+**Update the rating count** using the ID returned by `POST /books`. If the ID was `1`, run the following commands.
+
+```bash
+curl -X PUT http://localhost:3000/books/1 \
+  -H "Content-Type: application/json" \
+  -d '{"ratings_count": 8501}'
+
+curl "http://localhost:3000/search?q=go+programming"
+```
+
+Once indexing finishes, look for `"id": "book_1"` and `"ratings_count": 8501` in `results[0].document`. You should still see just one match for the book.
+
 **Trigger a manual sync** (useful after bulk database changes):
 
 ```bash
@@ -1225,6 +1493,7 @@ Response:
 {
   "message": "Sync completed",
   "newSyncTime": "2026-02-25T11:30:39+05:30",
+  "syncedAt": "2026-02-25T11:30:39+05:30",
   "deletedBooks": 0
 }
 ```
@@ -1247,16 +1516,11 @@ Response:
 **Example paginated sync log** (10,000 records, 10 pages of 1,000):
 
 ```plaintext
-Found 10000 books to sync (processing in batches of 1000)
-Will process 10 pages
-Processing page 1/10...
-Fetched 1000 books from page 1
-Page 1/10 completed: 1000 succeeded, 0 failed (Total: 1000 succeeded, 0 failed)
+Processing 1000 books through ID 1000
+Processing 1000 books through ID 2000
 ...
-Processing page 10/10...
-Fetched 1000 books from page 10
-Page 10/10 completed: 1000 succeeded, 0 failed (Total: 10000 succeeded, 0 failed)
-Incremental sync completed: 10000 upserted, 0 failed out of 10000 total
+Processing 1000 books through ID 10000
+Incremental sync completed: 10000 documents upserted, 0 failed out of 10000 total
 ```
 
 ## How the sync strategies work together
@@ -1265,13 +1529,21 @@ The three sync strategies complement each other:
 
 | Strategy | When | Latency | Use case |
 | --- | --- | --- | --- |
-| Real-time (goroutine) | On each CRUD write | < 100ms | Individual creates, updates, deletes |
-| Periodic (worker) | Every 60 seconds | Up to 60s | Catch-up for any missed real-time syncs |
+| Real-time (goroutine) | On each CRUD write | Depends on indexing time | Individual creates, updates, deletes |
+| Periodic (worker) | Every 60 seconds | Depends on sync duration and retries | Catch-up for any missed real-time syncs |
 | Manual (`POST /sync`) | On demand | Depends on volume | After bulk DB imports, after outages |
 
-The periodic sync is the safety net. Even if the real-time async goroutine fails (e.g. Typesense was briefly down), the periodic sync picks up all changed records by comparing `updated_at` against `lastSyncTime`.
+The periodic sync is the safety net. Even if the real-time async goroutine fails (e.g. Typesense was briefly down), the periodic sync picks up changes by comparing `updated_at` for inserts and updates, and `deleted_at` for soft deletes, against `lastSyncTime`.
 
 ## Production Considerations
+
+### Recovering after a restart
+
+The startup sync reads the entire catalog in pages. For a large catalog, you can persist the start time of the last successful run in PostgreSQL and resume from there. The latest `updated_at` in PostgreSQL can't tell you which writes reached Typesense. If you recreate the collection, start from zero time again.
+
+### Handling concurrent writes
+
+Two goroutines updating the same book can finish out of order. If write order matters, process updates for each ID in order. When you run multiple instances, use a single worker or a shared lock for scheduled and manual syncs.
 
 ### Restrict CORS origins
 
