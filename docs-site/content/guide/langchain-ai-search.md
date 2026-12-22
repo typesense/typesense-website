@@ -37,7 +37,7 @@ Before writing code, let's understand how the pieces fit together:
 
 Please ensure you have the following installed:
 
-- [Python 3.11 to 3.13](https://www.python.org/downloads/) (Chainlit doesn't support Python 3.14 yet)
+- [Python 3.11 to 3.13](https://www.python.org/downloads/) (Chainlit 2.12.0 doesn't support Python 3.14 or later)
 - [Docker](https://docs.docker.com/get-docker/) (for running Typesense)
 - An [OpenAI API Key](https://platform.openai.com/)
 - A [Movie of the Night API Key](https://developers.movieofthenight.com/)
@@ -91,8 +91,7 @@ typesense==2.2.0
 python-dotenv==1.2.4
 requests==2.34.2
 pandas==3.1.2
-numpy==2.4.6 ; python_full_version < '3.12'
-numpy==2.5.5 ; python_full_version >= '3.12'
+numpy==2.4.6
 fastapi==0.168.3
 uvicorn==0.58.0
 ```
