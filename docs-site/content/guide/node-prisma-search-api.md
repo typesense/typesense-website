@@ -10,9 +10,11 @@ By the end of this guide, you'll have:
 
 - A full CRUD API for a sample books dataset, backed by PostgreSQL
 - Automatic database-to-Typesense sync (both real-time and periodic)
-- Paginated sync that safely handles millions of records without memory issues
+- Paginated sync that indexes a page of books at a time
 - Resilient Typesense client setup
 - A search endpoint that proxies queries through your backend to Typesense
+
+You can jump to [how we sync books with Typesense](#step-8-paginated-and-incremental-sync-logic) or [try the API](#testing-the-api). If you're building along, expand each file to copy its complete contents.
 
 ## What is Typesense?
 
@@ -42,28 +44,13 @@ Also, features like the [Search Delivery Network](/guide/typesense-cloud/search-
 
 ## Architecture Overview
 
-Before writing code, let's understand how the pieces fit together:
+**PostgreSQL** is the source of truth. All writes go there first. **Typesense** is the search index. When you call `GET /search`, the API queries Typesense directly.
 
-```text
-┌─────────────┐     CRUD      ┌─────────────┐
-│   Frontend  │ ────────────▶ │ Express API │
-│             │ ◀──────────── │  (Node.js)  │
-└─────────────┘    Search     └──────┬──────┘
-                                     │
-                          ┌──────────┴──────────┐
-                          │                     │
-                    ┌─────▼─────┐        ┌──────▼──────┐
-                    │ PostgreSQL│        │  Typesense  │
-                    │ (source   │        │  (search    │
-                    │  of truth)│        │   index)    │
-                    └─────┬─────┘        └──────▲──────┘
-                          │                     │
-                          └─────────────────────┘
-                              Background Sync
-                              (every 60 seconds)
-```
+Let's say you add *The TypeScript Handbook* using `POST /books`. Express saves the book using Prisma, then waits for Typesense to index it before returning a successful response. If indexing fails, the API returns an error even though PostgreSQL has saved the row.
 
-**PostgreSQL** is the source of truth. All writes go there first. **Typesense** is the search index, kept in sync automatically via a background worker (using `node-cron`) that runs every 60 seconds. This pattern provides durable relational storage alongside sub-millisecond full-text search.
+![The API saves a book in PostgreSQL and upserts it in Typesense. The scheduled worker reads changes and removes soft-deleted books from the index.](~@images/search-api/book-sync.svg)
+
+Suppose PostgreSQL assigns the book ID `1`. The corresponding Typesense document has the string ID `"1"`. If you update the rating count while Typesense is down, the next scheduled sync can send the updated book with that same ID. If you delete the book instead, the worker uses `deleted_at` to find the row and remove the document from Typesense.
 
 ## Prerequisites
 
@@ -125,6 +112,8 @@ npm install -D --save-exact typescript@5.9.3 @types/node@20.19.43 @types/express
 
 Create `prisma.config.ts` in the project root:
 
+::: details View prisma.config.ts
+
 ```typescript
 import "dotenv/config";
 import { defineConfig } from "prisma/config";
@@ -140,7 +129,11 @@ export default defineConfig({
 });
 ```
 
+:::
+
 Create `tsconfig.json` in the project root:
+
+::: details View tsconfig.json
 
 ```json
 {
@@ -158,6 +151,8 @@ Create `tsconfig.json` in the project root:
   "include": ["src/**/*"]
 }
 ```
+
+:::
 
 Then add a `dev` script to the `scripts` section of `package.json`. We'll use it to start the server later on:
 
@@ -221,6 +216,8 @@ TYPESENSE_API_KEY=xyz
 
 Create `src/config/env.ts` to safely parse and export these environment variables:
 
+::: details View src/config/env.ts
+
 ```typescript
 import dotenv from 'dotenv';
 
@@ -237,7 +234,11 @@ export const env = {
 };
 ```
 
+:::
+
 Create `src/config/database.ts` to initialize the Prisma Client:
+
+::: details View src/config/database.ts
 
 ```typescript
 import { PrismaClient } from '@prisma/client';
@@ -255,9 +256,13 @@ export const prisma = new PrismaClient({
 });
 ```
 
+:::
+
 ## Step 5: Define the Book Model (Prisma)
 
 Create `prisma/schema.prisma` with the `Book` model and PostgreSQL provider:
+
+::: details View prisma/schema.prisma
 
 ```plaintext
 generator client {
@@ -284,6 +289,8 @@ model Book {
 }
 ```
 
+:::
+
 After updating the schema, generate the Prisma client and push the schema to the database:
 
 ```bash
@@ -294,6 +301,8 @@ npx prisma db push
 ## Step 6: Initialize the Typesense Client
 
 Add this to `src/search/client.ts`:
+
+::: details View src/search/client.ts
 
 ```typescript
 import { Client } from 'typesense';
@@ -312,9 +321,21 @@ export const typesenseClient = new Client({
 });
 ```
 
+:::
+
 ## Step 7: Set up Automatic Collection Creation
 
+### Why use a string array for authors?
+
+If a book has two authors, we store each name as a separate element in `authors`. You can search for either name. With `facet: true`, the book also counts once under each author when you request facet counts.
+
+```typescript
+{ name: 'authors', type: 'string[]', facet: true },
+```
+
 Add this to `src/search/collections.ts`:
+
+::: details View src/search/collections.ts
 
 ```typescript
 import type { CollectionCreateSchema } from 'typesense/lib/Typesense/Collections';
@@ -354,13 +375,47 @@ export async function initializeTypesense(): Promise<void> {
 }
 ```
 
+:::
+
 This creates the Typesense collection on startup if it doesn’t already exist.
 
 ## Step 8: Paginated and Incremental Sync Logic
 
-Handling sync efficiently is critical when dealing with millions of rows. We tackle this by implementing **paginated syncs**: instead of dumping an entire table into memory, we query PostgreSQL and import to Typesense in batches. We also use **incremental sync** based on `updated_at` to avoid re-syncing rows that haven't changed.
+We read a page of books from PostgreSQL and import them into Typesense before fetching the next page. This keeps us from loading the entire table into memory. For **incremental syncs**, we check `updated_at` for inserts and edits and `deleted_at` for soft deletes.
+
+### Why use an upsert?
+
+The request handler and the background worker can both send *The TypeScript Handbook* to Typesense. A second `create` with ID `"1"` would fail. An `upsert` creates the document if it's missing or replaces it if it exists. That's why we send the complete book even when only the rating count changes.
+
+```typescript
+if (documents.length > 0) {
+  await collection.documents().import(documents, { action: 'upsert' });
+}
+```
+
+Typesense returns a result for each document in the batch. If the client throws an error, the worker keeps the previous `lastSyncTime` and retries the changes on its next run. If a field has the wrong type, you'll need to correct the data before the import can succeed.
+
+### Which rows does Prisma read?
+
+Prisma's `@updatedAt` stamps writes made through Prisma Client. If you update the table directly with SQL, you'll need to set `updated_at` yourself. The worker checks `deleted_at` separately and uses the last ID on each page to fetch the next one.
+
+```typescript
+const books = await prisma.book.findMany({
+  where: {
+    id: { gt: lastId },
+    OR: since ? [
+      { updated_at: { gt: since } },
+      { deleted_at: { gt: since } },
+    ] : undefined,
+  },
+  take: BATCH_SIZE,
+  orderBy: { id: 'asc' },
+});
+```
 
 Add this to `src/search/sync.ts`:
+
+::: details View src/search/sync.ts
 
 ```typescript
 import { prisma } from '../config/database';
@@ -436,11 +491,15 @@ async function syncBooks(since?: Date) {
 }
 ```
 
+:::
+
 Since `lastSyncTime` is stored in memory, the server runs a full sync on startup to pick up changes made while it was offline. After a successful sync, we save the time the sync started so that the next run picks up changes made during the sync.
 
 ## Step 9: Add the Background Sync Worker
 
 Using `node-cron`, we can trigger the incremental sync every 60 seconds automatically. Add this to `src/search/worker.ts`:
+
+::: details View src/search/worker.ts
 
 ```typescript
 import cron from 'node-cron';
@@ -476,9 +535,13 @@ export function getSyncStatus() {
 }
 ```
 
+:::
+
 ## Step 10: Build the CRUD API with real-time sync
 
 Add this to `src/routes/books.ts`. Each write syncs the book to Typesense before it sends the HTTP response:
+
+::: details View src/routes/books.ts
 
 ```typescript
 import { Router, type Request, type Response } from 'express';
@@ -635,9 +698,24 @@ router.delete('/:id', async (req: Request, res: Response) => {
 export default router;
 ```
 
+:::
+
 ## Step 11: Build the search and sync routes
 
+### How does the search query work?
+
+We pass `title,authors` to `query_by`, which lets the same search box match either a book title or an author's name. To return author counts in `facet_counts`, add `facet_by: 'authors'` to the object passed to `.search()`.
+
+```typescript
+const searchResults = await typesenseClient.collections(BOOKS_COLLECTION_NAME).documents().search({
+  q: query,
+  query_by: 'title,authors',
+});
+```
+
 Add this to `src/routes/search.ts`:
+
+::: details View src/routes/search.ts
 
 ```typescript
 import { Router, type Request, type Response } from 'express';
@@ -694,9 +772,13 @@ router.get('/sync/status', (_req: Request, res: Response) => {
 export default router;
 ```
 
+:::
+
 ## Step 12: Wire it all together in the Server
 
 Assemble the dependencies in `src/server.ts`:
+
+::: details View src/server.ts
 
 ```typescript
 import express from 'express';
@@ -750,7 +832,7 @@ async function startServer() {
 startServer();
 ```
 
-Your API backend acts as a smart bridge: PostgreSQL guarantees your data integrity via Prisma ORM, Typesense enables blazing fast search, and the `node-cron` background worker gracefully keeps everything perfectly synchronized batch by batch!
+:::
 
 ## Step 13: Run your server
 
@@ -801,6 +883,20 @@ curl "http://localhost:3000/search?q=typescript"
 curl "http://localhost:3000/search?q=handbuk"   # typo - still finds Handbook
 ```
 
+Both searches should find *The TypeScript Handbook*. The second query uses `handbuk`, which matches *Handbook* despite the typo.
+
+**Update the rating count** using the ID returned by `POST /books`. If the ID was `1`, run the following commands.
+
+```bash
+curl -X PUT http://localhost:3000/books/1 \
+  -H "Content-Type: application/json" \
+  -d '{"ratings_count": 5001}'
+
+curl "http://localhost:3000/search?q=typescript"
+```
+
+Once indexing finishes, look for `"id": "1"` and `"ratings_count": 5001` in `results[0].document`. You should still see just one match for the book.
+
 **Trigger a manual sync** (useful after bulk database changes):
 
 ```bash
@@ -850,13 +946,25 @@ The three sync strategies complement each other:
 
 | Strategy | When | Latency | Use case |
 | --- | --- | --- | --- |
-| Real-time (request handler) | On each CRUD write | < 100ms | Individual creates, updates, deletes |
-| Periodic (worker) | Every 60 seconds | Up to 60s | Catch-up for any missed real-time syncs |
+| Real-time (request handler) | On each CRUD write | Depends on indexing time | Individual creates, updates, deletes |
+| Periodic (worker) | Every 60 seconds | Depends on sync duration and retries | Catch-up for any missed real-time syncs |
 | Manual (`POST /sync`) | On demand | Depends on volume | After bulk DB imports, after outages |
 
-The periodic sync is the safety net. Even if the real-time sync fails (e.g. Typesense was briefly down), the periodic sync picks up changes by comparing `updated_at` for inserts and updates, and `deleted_at` for soft deletes, against `lastSyncTime`.
+The periodic sync is the safety net. If Typesense was briefly down when you updated a book, the worker can pick up the change on its next run. If you need to reindex all the books, call `POST /sync`.
 
 ## Production Considerations
+
+### Restarting the app
+
+Prisma reads the table in pages on every restart. Pagination limits how many rows the app holds in memory, but it still reads the whole table. To resume a sync, store the start time of the last successful run in PostgreSQL. Start from scratch if you recreate the collection.
+
+### Running multiple instances
+
+Each instance starts a worker. Use one worker or a shared lock to keep scheduled and manual syncs from overlapping. An upsert prevents duplicate documents, but an older write can still replace a newer one. If you need ordered writes, process updates for each book ID in order.
+
+### Retrying a failed write
+
+Check PostgreSQL before retrying a failed `POST /books` request. Repeating the insert can give the same book a second ID. If the row already exists, let the worker retry the indexing step.
 
 ### Restrict CORS origins
 

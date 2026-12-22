@@ -10,9 +10,11 @@ By the end of this guide, you'll have:
 
 - A full CRUD API for a sample books dataset, backed by PostgreSQL
 - Automatic database-to-Typesense sync (both real-time and periodic)
-- Paginated sync that safely handles millions of records without memory issues
+- Paginated sync that indexes a page of books at a time
 - Resilient Typesense client with automatic retries
 - A search endpoint that proxies queries through your backend, to Typesense
+
+You can jump to [how we sync books with Typesense](#step-10-implement-paginated-sync-from-postgresql-to-typesense) or [try the API](#testing-the-api). If you're building along, expand each file to copy its complete contents.
 
 ## What is Typesense?
 
@@ -42,28 +44,13 @@ Also, features like the [Search Delivery Network](/guide/typesense-cloud/search-
 
 ## Architecture Overview
 
-Before writing code, let's understand how the pieces fit together:
+**PostgreSQL** is the source of truth. All writes go there first. **Typesense** is the search index. When you call `GET /search`, the API queries Typesense directly.
 
-```text
-┌─────────────┐     CRUD      ┌─────────────┐
-│   Frontend  │ ────────────▶ │  Gin API    │
-│             │ ◀──────────── │  (Go)       │
-└─────────────┘    Search     └──────┬──────┘
-                                     │
-                          ┌──────────┴──────────┐
-                          │                     │
-                    ┌─────▼─────┐        ┌──────▼──────┐
-                    │ PostgreSQL│        │  Typesense  │
-                    │ (source   │        │  (search    │
-                    │  of truth)│        │   index)    │
-                    └─────┬─────┘        └──────▲──────┘
-                          │                     │
-                          └─────────────────────┘
-                              Background Sync
-                              (every 60 seconds)
-```
+Let's say you add *The Go Programming Language* using `POST /books`. Gin saves the row and starts a goroutine to index it. You can get a successful response before the book appears in search.
 
-**PostgreSQL** is the source of truth. All writes go there first. **Typesense** is the search index, kept in sync automatically via a background goroutine that runs every 60 seconds. This pattern gives you durable relational storage alongside sub-millisecond full-text search.
+![The API saves a book in PostgreSQL and upserts it in Typesense. The scheduled worker reads changes and removes soft-deleted books from the index.](~@images/search-api/book-sync.svg)
+
+Suppose PostgreSQL assigns the book ID `1`. The corresponding Typesense document has the string ID `"book_1"`. If you update the rating count while Typesense is down, the next scheduled sync can send the updated book with that same ID. If you delete the book instead, the worker uses `deleted_at` to find the row and remove the document from Typesense.
 
 ## Prerequisites
 
@@ -117,6 +104,8 @@ cd typesense-gin-full-text-search
 ```
 
 Create `go.mod` in the project root:
+
+::: details View go.mod
 
 ```text
 module github.com/typesense/code-samples/typesense-gin-full-text-search
@@ -175,6 +164,8 @@ require (
 	google.golang.org/protobuf v1.36.11 // indirect
 )
 ```
+
+:::
 
 What each direct dependency does:
 
@@ -250,6 +241,8 @@ This keeps sensitive credentials out of your code.
 
 Add this to `config/config.go`:
 
+::: details View config/config.go
+
 ```go
 package config
 
@@ -306,11 +299,15 @@ func GetServerURL() string {
 }
 ```
 
+:::
+
 Unlike `init()`, `InitializeEnv()` is an explicit call - this gives you full control over the initialization order. Calling it first in `main()` guarantees env vars are loaded before the Typesense client or database connection is initialized.
 
 ## Step 6: Initialize the Typesense client with retry support
 
 Add this to `search/client.go`:
+
+::: details View search/client.go
 
 ```go
 package search
@@ -342,11 +339,15 @@ func InitializeClient() {
 }
 ```
 
+:::
+
 `WithNumRetries(3)` automatically retries failed requests up to 3 times, handling transient network issues transparently. `WithRetryInterval(1*time.Second)` waits 1 second between attempts so a briefly overloaded server has time to recover.
 
 ## Step 7: Define the Book model
 
 Add this to `models/book.go`:
+
+::: details View models/book.go
 
 ```go
 package models
@@ -390,17 +391,21 @@ func (b *Book) BeforeDelete(tx *gorm.DB) error {
 }
 ```
 
+:::
+
 Key design choices:
 
 - **`Authors []string`** with `gorm:"serializer:json"` stores the slice as a JSON array in PostgreSQL and maps cleanly to Typesense's `string[]` field type.
 - **`DeletedAt gorm.DeletedAt`** enables GORM's soft delete. Calling `db.Delete(&book)` sets this timestamp instead of removing the row, so we can detect deletions and propagate them to Typesense.
 - **`GetTypesenseID()`** prefixes the database integer ID with `book_` since Typesense requires string document IDs.
-- **`BeforeUpdate` / `BeforeDelete`** hooks ensure `updated_at` is always stamped on writes. The incremental sync relies on this field to detect what changed since the last run.
+- GORM stamps `updated_at` on updates. For soft deletes, the worker checks `deleted_at` directly.
 - **`BeforeCreate`** is an empty hook. GORM already stamps `created_at` and `updated_at` when it inserts a row.
 
 ## Step 8: Set up the database layer with pagination
 
 Add this to `store/store.go`. The critical design here is **paginated queries** - we never load the entire table into memory:
+
+::: details View store/store.go
 
 ```go
 package store
@@ -527,11 +532,25 @@ func DeleteBook(ctx context.Context, id uint) error {
 }
 ```
 
+:::
+
 The `Order("id ASC")` in `GetAllBooksPaginated` is essential. Without a consistent sort order, the database can return rows in a different order between queries, causing records to be silently skipped or duplicated across pages.
 
 ## Step 9: Set up automatic collection creation
 
+### Why use a string array for authors?
+
+Storing each author as a separate value in a string array lets you search for either author and get counts for each name.
+
+```go
+{Name: "authors", Type: "string[]", Facet: pointer.True()},
+```
+
+For example, *The Go Programming Language* counts once under Alan Donovan and once under Brian Kernighan. We use `ratings_count` to break ties between equally relevant books.
+
 Add this to `search/collections.go`:
+
+::: details View search/collections.go
 
 ```go
 package search
@@ -590,24 +609,42 @@ func CollectionDocumentCount(ctx context.Context) int64 {
 }
 ```
 
-This function:
+:::
+
+`InitializeCollections` does the following.
 
 - **Checks if the collection exists** by trying to retrieve it
 - **Creates it if missing** with the defined schema
 - **Skips creation if it already exists** (idempotent behavior)
 - **Returns errors** for proper error handling
 
-Fields marked `Facet: pointer.True()` can be used for filtering and aggregation in search results (e.g. "all books by a given author published after 2000"). `DefaultSortingField` sets the tiebreaker when two results have the same relevance score.
-
 ## Step 10: Implement paginated sync from PostgreSQL to Typesense
 
-Add this to `search/sync.go`.
+Create `search/sync.go` using the complete file below.
 
 This file implements two sync patterns that work together:
 
 **Paginated full sync** - When syncing for the first time, or after a long outage, there may be thousands or millions of records to index. Loading them all into memory at once would cause out-of-memory crashes on large datasets. Instead, the first run calls `SyncBooksToTypesense` with a zero `lastSyncTime` (which matches every row), and it fetches 1,000 rows at a time from PostgreSQL, converts them to Typesense documents, sends that batch to Typesense, then moves to the next page. Memory usage stays flat at roughly one page of data regardless of how large the table grows.
 
 **Incremental sync** - On every subsequent run, `SyncBooksToTypesense` only fetches records whose `updated_at` timestamp is newer than `lastSyncTime` - the timestamp of the last successful sync. This avoids re-indexing the entire dataset on every tick. For a table with 1 million books where only 50 changed in the last 60 seconds, only those 50 are fetched and sent to Typesense. After a successful run, we set `lastSyncTime` to the time the run started, so the next run picks up changes made during the sync.
+
+### Why use an upsert?
+
+The request handler and the background worker can both send *The Go Programming Language* to Typesense. A second `create` with ID `"book_1"` would fail. An `upsert` creates the document if it's missing or replaces it if it exists. That's why we send the complete book even when only the rating count changes.
+
+```go
+upsertAction := api.IndexAction("upsert")
+importParams := &api.ImportDocumentsParams{
+	BatchSize: pointer.Int(cfg.BatchSize),
+	Action:    &upsertAction,
+}
+
+results, err := Client.Collection(config.BookCollection).Documents().Import(ctx, documents, importParams)
+```
+
+The import endpoint returns a result for each document. If one book fails, the worker keeps the previous sync time. The next run retries all changes since then, including the books that were already indexed.
+
+::: details View search/sync.go
 
 ```go
 package search
@@ -833,9 +870,10 @@ func IsSyncWorkerRunning() bool {
 }
 ```
 
-- The `upsert` action makes sync idempotent - running it twice on the same data produces the same result with no duplicates.
+:::
+
 - Batching operates at two levels: `PageSize` is how many rows are fetched per PostgreSQL query, `BatchSize` is how many documents Typesense processes at a time during import.
-- `SyncState` uses a `sync.RWMutex` because `lastSyncTime` is read and written from both the background worker goroutine and the `/sync` HTTP endpoint - the mutex prevents race conditions between them.
+- `SyncState` uses a `sync.RWMutex` to protect reads and writes to `lastSyncTime`. A manual sync and a scheduled sync can still run at the same time.
 - `BookToDocument` builds the Typesense document for a book, and every sync path uses it.
 
 ## Step 11: Add the background sync worker
@@ -846,10 +884,29 @@ Think of `StartSyncWorker` as a background job that wakes up every 60 seconds, s
 
 On startup, the worker checks whether Typesense already has data before deciding how to sync:
 
-- **Typesense is empty** (first run or fresh instance): runs a full sync from zero time - all records from PostgreSQL are pushed to Typesense.
-- **Typesense already has data** (server restart): seeds `lastSyncTime` from `MAX(updated_at)` of the PostgreSQL table, then runs an incremental sync - only records changed since that timestamp are synced. This avoids re-syncing thousands of already-indexed records on every restart.
+- **Typesense is empty** (first run or fresh instance): the worker starts from zero time and indexes all active books in PostgreSQL.
+- **Typesense already has data** (server restart): seeds `lastSyncTime` from `MAX(updated_at)` of the PostgreSQL table, then runs an incremental sync - only records changed since that timestamp are synced. This avoids reindexing the table, but it can skip changes made while the worker was offline.
 
-Calling `StopSyncWorker()` cancels the context, which causes the `select` to exit cleanly - no leaked goroutines.
+During periodic sync, notice where we call `SetLastSyncTime`. If either step fails, `continue` skips that call.
+
+```go
+newSyncTime, err := SyncBooksToTypesense(workerCtx, lastSyncTime)
+if err != nil {
+	log.Printf("Periodic sync failed: %v", err)
+	continue
+}
+if cfg.EnableSoftDelete {
+	if err := handleSoftDeletes(workerCtx, lastSyncTime); err != nil {
+		log.Printf("Soft delete sync failed: %v", err)
+		continue
+	}
+}
+SetLastSyncTime(newSyncTime)
+```
+
+Calling `StopSyncWorker()` cancels the context and lets the worker exit.
+
+::: details View search/worker.go
 
 ```go
 package search
@@ -977,11 +1034,15 @@ func SyncBookDeletionOnDelete(ctx context.Context, bookID uint) error {
 }
 ```
 
-The error handling on the periodic sync is intentional: **only update `lastSyncTime` on success**. If a sync run fails partway through (e.g. Typesense is temporarily down), keeping the old timestamp means the next run retries all records from the same checkpoint. Updating it on failure would silently skip those records.
+:::
+
+Keeping the previous timestamp lets the worker retry missed changes when Typesense comes back online.
 
 ## Step 12: Build the CRUD API with real-time sync
 
 Add this to `routes/books.go`. Each write syncs to Typesense **asynchronously** in a goroutine so the HTTP response returns immediately without waiting for the Typesense call:
+
+::: details View routes/books.go
 
 ```go
 package routes
@@ -1211,11 +1272,28 @@ func deleteBook(c *gin.Context) {
 }
 ```
 
+:::
+
 Passing `book` as a function argument to the goroutine captures its value at call time - this prevents a data race where the goroutine reads the variable after the handler has already returned and potentially modified it.
 
 ## Step 13: Build the search and sync routes
 
+### How does the search query work?
+
+We give the title a higher weight than the authors. `FacetBy` also asks Typesense to count the matching books by author, publication year and average rating.
+
+```go
+searchParams := &api.SearchCollectionParams{
+	Q:              pointer.String(query),
+	QueryBy:        pointer.String("title,authors"),
+	QueryByWeights: pointer.String("2,1"),
+	FacetBy:        pointer.String("authors,publication_year,average_rating"),
+}
+```
+
 Add this to `routes/search.go`:
+
+::: details View routes/search.go
 
 ```go
 package routes
@@ -1348,13 +1426,15 @@ func getSyncStatus(c *gin.Context) {
 }
 ```
 
-`QueryByWeights: pointer.String("2,1")` tells Typesense to weight `title` matches twice as heavily as `author` matches. `FacetBy` returns aggregated counts per author, year, and rating that your frontend can use to render filter sidebars. See the <RouterLink :to="`/${$site.themeConfig.typesenseLatestVersion}/api/search.html#search-parameters`">full list of search parameters</RouterLink> for more options.
+:::
 
 The Typesense API key never appears in the response - it stays safely on the server.
 
 ## Step 14: Wire everything together in server.go
 
 Add this to `server.go`:
+
+::: details View server.go
 
 ```go
 package main
@@ -1426,6 +1506,8 @@ func main() {
 }
 ```
 
+:::
+
 The `go search.StartSyncWorker(...)` is the key concurrency point. With `go`, the sync worker ticks in the background while Gin handles HTTP requests simultaneously.
 
 ## Step 15: Run your server
@@ -1494,6 +1576,20 @@ curl "http://localhost:3000/search?q=go+programming"
 curl "http://localhost:3000/search?q=kernighen"   # typo - still finds Kernighan
 ```
 
+Both searches should find *The Go Programming Language*. The second query uses `kernighen`, which matches *Brian Kernighan* despite the typo. In `facet_counts`, look for `authors`. On a fresh index, each author has a count of `1`. If you search before the goroutine finishes, try again once the book has been indexed.
+
+**Update the rating count** using the ID returned by `POST /books`. If the ID was `1`, run the following commands.
+
+```bash
+curl -X PUT http://localhost:3000/books/1 \
+  -H "Content-Type: application/json" \
+  -d '{"ratings_count": 8501}'
+
+curl "http://localhost:3000/search?q=go+programming"
+```
+
+Once indexing finishes, look for `"id": "book_1"` and `"ratings_count": 8501` in `results[0].document`. You should still see just one match for the book.
+
 **Trigger a manual sync** (useful after bulk database changes):
 
 ```bash
@@ -1547,13 +1643,21 @@ The three sync strategies complement each other:
 
 | Strategy | When | Latency | Use case |
 | --- | --- | --- | --- |
-| Real-time (goroutine) | On each CRUD write | < 100ms | Individual creates, updates, deletes |
-| Periodic (worker) | Every 60 seconds | Up to 60s | Catch-up for any missed real-time syncs |
+| Real-time (goroutine) | On each CRUD write | Depends on indexing time | Individual creates, updates, deletes |
+| Periodic (worker) | Every 60 seconds | Depends on sync duration and retries | Catch-up for any missed real-time syncs |
 | Manual (`POST /sync`) | On demand | Depends on volume | After bulk DB imports, after outages |
 
 The periodic sync is the safety net. Even if the real-time async goroutine fails (e.g. Typesense was briefly down), the periodic sync picks up changes by comparing `updated_at` for inserts and updates, and `deleted_at` for soft deletes, against `lastSyncTime`.
 
 ## Production Considerations
+
+### Recovering after a restart
+
+If the newest row was updated at 10:05 while Gin was down, starting the next sync after 10:05 skips that row. `POST /sync` uses the same timestamp. Persist the last successful sync time in PostgreSQL and resume from there, including soft deletes. If you don't have that timestamp, rebuild the index from active rows.
+
+### Handling concurrent writes
+
+Two goroutines updating the same book can finish out of order. If write order matters, process updates for each ID in order. When you run multiple instances, use a single worker or a shared lock for scheduled and manual syncs.
 
 ### Restrict CORS origins
 

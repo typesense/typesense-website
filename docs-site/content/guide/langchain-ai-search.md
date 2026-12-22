@@ -14,6 +14,8 @@ By the end of this guide, you'll have:
 - A sophisticated Query Parser powered by an LLM to extract search parameters
 - Movie recommendations with streaming availability
 
+You can jump to [how the app chooses between title and vector search](#step-8-build-the-chainlit-ui) or [try both searches](#try-both-searches). If you're building along, expand each file to copy its complete contents.
+
 ## What is Typesense?
 
 Typesense is a lightning-fast, typo-tolerant search engine that makes it easy to add powerful search to your applications. It's designed to be simple to set up and blazing fast to use.
@@ -83,6 +85,8 @@ source .venv/bin/activate
 
 Add the following to `requirements.txt` in the project root:
 
+::: details View requirements.txt
+
 ```text
 chainlit==2.12.0
 langchain==1.7.0
@@ -95,6 +99,8 @@ numpy==2.4.6
 fastapi==0.168.3
 uvicorn==0.58.0
 ```
+
+:::
 
 Then install the dependencies:
 
@@ -168,6 +174,8 @@ TYPESENSE_API_KEY=xyz
 
 Create a helper function in `app/core/env.py` to securely read these. It loads `.env` from the directory you run the app in, falls back to the project root, and lets values in `.env` override variables already set in your shell:
 
+::: details View app/core/env.py
+
 ```python
 import os
 from dotenv import load_dotenv
@@ -184,11 +192,15 @@ def get_env(key: str, default: any = None) -> any:
     return os.getenv(key, default)
 ```
 
+:::
+
 ## Step 5: Core Connections
 
 Next, we establish connections to Typesense and OpenAI.
 
 ### Typesense Client (`app/core/typesense.py`)
+
+::: details View app/core/typesense.py
 
 ```python
 import typesense
@@ -211,11 +223,14 @@ client = typesense.Client({
 })
 ```
 
+:::
+
 The Typesense Python client automatically handles complex resilience patterns under the hood. Even with this simple configuration, it manages **connection pooling**, **round-robin load balancing** across multiple nodes, and **automatic retries** with backoff if a node goes down, ensuring high availability without requiring any custom wrapper code.
 
 ### LLM & Embeddings (`app/core/models.py`)
 
-In `app/core/models.py`:
+::: details View app/core/models.py
+
 ```python
 import numpy as np
 from app.core.env import get_env
@@ -247,13 +262,43 @@ class OpenAIEmbeddingAdapter:
 
 model = OpenAIEmbeddingAdapter(api_key=LLM_API_KEY, base_url=LLM_BASE_URL)
 ```
+
+:::
 gpt-4o-mini was used for this example because it provides the best balance of speed, cost and quality for a real-time chat UI.
 
 ## Step 6: Data Ingestion (Seeding)
 
 To make our search engine useful, we need data. We'll write a `seed.py` script that loads movie data, generates vector embeddings for their titles, overviews, genres, cast and directors, and upserts them into Typesense. Create a folder named `data/` at the root of the project and place both `tmdb_5000_movies.csv` and `tmdb_5000_credits.csv` inside it.
 
-In `seed.py`:
+### What goes into a movie document?
+
+Let's say you're looking for action movies about a lone hero. We want to find movies with a similar plot even if the words *lone hero* never appear in the overview. We also want to rule out movies outside the Action genre.
+
+We store both the genre names and a vector representation of the movie in the same Typesense document. Here are those two fields from the collection schema.
+
+```python
+{'name': 'genres', 'type': 'string[]', 'facet': True, 'optional': True},
+{'name': 'embedding', 'type': 'float[]', 'num_dim': EMBEDDING_DIM}
+```
+
+The `genres` array lets us filter on a specific genre. The `embedding` field holds the 1,536 numbers that `text-embedding-3-small` returns for each movie. We use the same model to embed the search query so we can compare it with the movies.
+
+### How do we index the movies?
+
+We use the TMDB movie ID as the Typesense document ID. If you retry a batch with `upsert`, Typesense replaces documents with the same ID and creates any that are missing.
+
+```python
+client.collections['movies'].documents.import_(batch_docs, {'action': 'upsert'})
+```
+
+:::warning Before you run the seed script
+`seed.py` deletes and recreates the `movies` collection. Use a development cluster where you can safely replace that collection. Running the script again also makes another set of billable OpenAI embedding requests.
+:::
+
+Add the complete script to `seed.py`.
+
+::: details View seed.py
+
 ```python
 import os
 import json
@@ -429,6 +474,8 @@ if __name__ == "__main__":
     main()
 ```
 
+:::
+
 Run the seed script:
 ```bash
 python seed.py
@@ -443,7 +490,7 @@ When seeding large datasets (e.g., millions of records), be extremely mindful of
 
 While our initial seed data contains static details like overviews and cast members, we want to fetch the latest, live streaming availability and posters when a user searches for a movie.
 
-In `app/services/motn.py`:
+::: details View app/services/motn.py
 
 ```python
 import time
@@ -554,6 +601,8 @@ def fetch_motn_info(movie_id: str) -> dict:
     return info
 ```
 
+:::
+
 We define this API client as a LangChain `@tool`. The `@tool` decorator transforms a standard Python function into a structured tool that LangChain agents or chains can automatically inspect, understand (via its schema and docstring), and execute as part of an agentic workflow. Here, it queries the Movie of the Night API using the TMDB movie ID to parse subscription, rent, and buy options for the US market.
 
 ## Step 7: Domain Logic (Query Parsing & Recommendation)
@@ -566,7 +615,19 @@ When a user asks: *"Show me action movies like Die Hard with a lone hero fightin
 
 The parser only extracts cast, directors, genres, a single release year and titles to exclude, which map to the `cast`, `director`, `genres`, `release_year` and `title` fields in our schema.
 
-In `app/logic/query_parser.py`:
+Here's how we turn the parsed fields into a Typesense filter in `app/main.py`.
+
+```python
+filters = parsed.get("filters", {})
+filter_by = build_filter_string(filters, user_query)
+```
+
+The filter determines which movies can appear. The vector search ranks those movies by how closely they match *lone hero fighting terrorists*. We don't need to ask the model to write Typesense query syntax.
+
+Add the parser to `app/logic/query_parser.py`.
+
+::: details View app/logic/query_parser.py
+
 ```python
 import json
 from langchain_openai import ChatOpenAI
@@ -813,9 +874,9 @@ def build_filter_string(filters: dict, user_query: str = "") -> str | None:
     return result
 ```
 
-In this parser, we leverage **Pydantic** (`MovieSearchQuery`) to guarantee type-safe, structured JSON extraction from the LLM. Rather than relying on the LLM to write complex database query syntax (which is highly fragile and prone to syntax errors), the LLM's only responsibility is to parse the user's natural language into clean, structured fields. 
+:::
 
-Once extracted, the helper function `build_filter_string` programmatically formats these parameters into a valid Typesense `filter_by` query. This separation ensures that we can cleanly split the user's request into a *semantic theme* (which gets vectorized for high-dimensional similarity matching) and *hard filters* (such as release year or genre, which Typesense uses to filter down candidates with exact database precision).
+Pydantic validates the structure of the model's response. If parsing fails, the app falls back to embedding the original query without filters. You can inspect the extracted filters in Chainlit's **Parsing query** step.
 
 ### The Recommendation Engine (`app/logic/recommendation.py`)
 
@@ -823,7 +884,65 @@ The app displays the matching movies directly. If you want the LLM to explain wh
 
 ## Step 8: Build the Chainlit UI
 
-Finally, tie everything together in `app/main.py`:
+When you enter a movie title like *The Rock*, we first check for an exact title match in Typesense. If we find one, we skip the LLM and embedding calls. Otherwise, we parse the query and run a vector search with any filters the parser extracted.
+
+![An exact title match skips OpenAI. Other queries use filters and vector search in Typesense. Both paths fetch streaming availability.](~@images/langchain-ai-search/query-paths.svg)
+
+### Why check the title first?
+
+*The Rock* could be a movie title or an actor's nickname. We search the `title` field first, with typo tolerance, prefix matching and token dropping turned off. Then we compare each returned title with the entire query, ignoring case.
+
+```python
+def find_title(user_query: str) -> list:
+    # A standalone title can also look like an actor's name or a comparison.
+    results = client.collections['movies'].documents.search({
+        'q': user_query,
+        'query_by': 'title',
+        'num_typos': 0,
+        'prefix': False,
+        'drop_tokens_threshold': 0,
+        'per_page': 5,
+        'exclude_fields': 'embedding'
+    })
+    return [
+        hit for hit in results['hits']
+        if hit['document']['title'].casefold() == user_query.casefold()
+    ]
+```
+
+That last check matters. For example, *School of Rock* contains the word *Rock*, but it shouldn't count as an exact match for the query *Rock*.
+
+### How do we combine filters and vector search?
+
+For the *Die Hard* example, we embed *lone hero fighting terrorists* and pass the genre and title constraints separately in `filter_by`.
+
+```python
+query_vector = model.encode(semantic_query).tolist()
+
+# Build Typesense search request
+# Retrieve 20 neighbors and return the top 5 without the embedding arrays.
+search_params = {
+    'collection': 'movies',
+    'q': '*',
+    'per_page': 5,
+    'exclude_fields': 'embedding',
+    'vector_query': f'embedding:([{",".join(map(str, query_vector))}], k:20, flat_search_cutoff: 20)'
+}
+
+# Attach hard filters if present — this narrows candidates BEFORE vector ranking
+if filter_by:
+    search_params['filter_by'] = filter_by
+
+response = client.multi_search.perform({'searches': [search_params]}, {})
+```
+
+- `q: '*'` lets the vector query rank movies without requiring the words in the description to match the title or overview.
+- `k:20` asks for up to 20 nearest neighbors. `per_page: 5` returns the first five to the app.
+- `exclude_fields` keeps the embedding arrays out of the response. We only need the movie details and the distance for each hit.
+
+Finally, tie everything together in `app/main.py`. The excerpts above are already included in the file.
+
+::: details View app/main.py
 
 ```python
 import os
@@ -1038,9 +1157,9 @@ async def main(message: cl.Message):
     await cl.Message(content=response_content).send()
 ```
 
-In this UI configuration, we utilize **Chainlit's lifecycle handlers** to coordinate the application state. When a user opens the chat, `@cl.on_chat_start` runs first to render a clean HTML landing interface displaying example queries.
+:::
 
-When you enter a movie title like *The Rock*, we first check for an exact title match in Typesense. If we find one, we skip the LLM and embedding calls. Otherwise, we parse the query and run a vector search with any filters the parser extracted.
+In this UI configuration, we utilize **Chainlit's lifecycle handlers** to coordinate the application state. When a user opens the chat, `@cl.on_chat_start` runs first to render a clean HTML landing interface displaying example queries.
 
 For example, if you search for *action movies like Die Hard with a lone hero fighting terrorists*, we exclude *Die Hard* from the recommendations. We then fetch streaming availability from Movie of the Night in parallel using a `ThreadPoolExecutor` and send the formatted results back. We wrap each major phase inside a `cl.Step` context manager, which automatically displays loading indicators in the chat history so the user can track what the AI is doing in real-time.
 
@@ -1067,11 +1186,30 @@ chainlit run app/main.py --watch
 
 Open `http://localhost:8000` in your browser. You can now chat with your movie database using natural language!
 
+### Try both searches
+
+1. Enter `The Rock`. If the movie is in your collection, the app goes straight to **Retrieving streaming availability**. You should see the movie details without a recommendation heading.
+2. Enter `Show me action movies like Die Hard with a lone hero fighting terrorists`. Expand **Searching movie database** to see the semantic query and `filter_by`. Check that the genre is `Action` and that `Die Hard` is excluded. The specific movies and their order can vary.
+
 ## Final Output
 
 Here's how the final output should look like:
 
 ![Langchain Movie Search Final Output](~@images/langchain-ai-search/final-output.png)
+
+## Production Considerations
+
+### Updating the movie catalog
+
+For ongoing updates, upsert changed movies using their TMDB IDs and remove movies that leave the catalog. Regenerate the embedding whenever the text you pass to the model changes. If you switch embedding models, build a new collection with the new vectors and switch the query model at the same time.
+
+### Debugging unexpected recommendations
+
+If you get an unexpected match, check which parts of the query became filters. A cast filter for *Will Smith* requires his name to appear in the indexed cast. A description like *fights aliens* only affects similarity. A Will Smith movie can still appear even if there are no aliens in it.
+
+### Handling streaming availability outages
+
+The app looks up streaming providers after search. If a lookup fails, the sample falls back to empty provider lists. In production, distinguish a failed lookup from a successful lookup that found no providers, and cache results by movie and region to limit repeat requests.
 
 ## Source Code
 

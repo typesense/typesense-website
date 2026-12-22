@@ -10,9 +10,11 @@ By the end of this guide, you'll have:
 
 - A full CRUD API for a sample books dataset, backed by PostgreSQL
 - Automatic database-to-Typesense sync (both real-time and periodic)
-- Paginated sync that safely handles millions of records without memory issues
+- Paginated sync that indexes a page of books at a time
 - A background worker thread running alongside your Django application
 - A search endpoint that proxies queries through your backend, to Typesense
+
+You can jump to [how we sync books with Typesense](#step-8-implement-paginated-sync-from-postgresql-to-typesense) or [try the API](#testing-the-api). If you're building along, expand each file to copy its complete contents.
 
 ## What is Typesense?
 
@@ -42,28 +44,13 @@ Also, features like the [Search Delivery Network](/guide/typesense-cloud/search-
 
 ## Architecture Overview
 
-Before writing code, let's understand how the pieces fit together:
+**PostgreSQL** is the source of truth. All writes go there first. **Typesense** is the search index. When you call `GET /search/`, the API queries Typesense directly.
 
-```text
-┌─────────────┐     CRUD      ┌─────────────┐
-│   Frontend  │ ────────────▶ │ Django API  │
-│             │ ◀──────────── │ (Python)    │
-└─────────────┘    Search     └──────┬──────┘
-                                     │
-                          ┌──────────┴──────────┐
-                          │                     │
-                    ┌─────▼─────┐        ┌──────▼──────┐
-                    │ PostgreSQL│        │  Typesense  │
-                    │ (source   │        │  (search    │
-                    │  of truth)│        │   index)    │
-                    └─────┬─────┘        └──────▲──────┘
-                          │                     │
-                          └─────────────────────┘
-                              Background Sync
-                              (every 60 seconds)
-```
+Let's say you add *The Django Book* using `POST /books/`. Django saves the row, then waits for the Typesense request before returning the book. If indexing fails, the view logs the error and still returns the saved book.
 
-**PostgreSQL** is the source of truth. All writes go there first. **Typesense** is the search index, kept in sync automatically via a background thread that runs every 60 seconds. This pattern gives you durable relational storage alongside sub-millisecond full-text search.
+![The API saves a book in PostgreSQL and upserts it in Typesense. The scheduled worker reads changes and removes soft-deleted books from the index.](~@images/search-api/book-sync.svg)
+
+Suppose PostgreSQL assigns the book ID `1`. The corresponding Typesense document has the string ID `"1"`. If you update the rating count while Typesense is down, the next scheduled sync can send the updated book with that same ID. If you delete the book instead, the worker uses `deleted_at` to find the row and remove the document from Typesense.
 
 ## Prerequisites
 
@@ -120,6 +107,8 @@ source .venv/bin/activate
 
 Create `requirements.txt` in the project root:
 
+::: details View requirements.txt
+
 ```text
 django==5.2.20
 apscheduler==3.11.3
@@ -127,6 +116,8 @@ psycopg2-binary==2.9.13
 python-dotenv==1.2.4
 typesense==2.2.0
 ```
+
+:::
 
 Then install the dependencies and scaffold the Django project:
 
@@ -269,6 +260,8 @@ LOGGING = {
 
 Add this to `books/search/client.py`:
 
+::: details View books/search/client.py
+
 ```python
 import os
 import typesense
@@ -287,9 +280,13 @@ typesense_client = typesense.Client({
 })
 ```
 
+:::
+
 ## Step 6: Define the Book model
 
 Add this to `books/models.py`:
+
+::: details View books/models.py
 
 ```python
 from django.db import models
@@ -334,6 +331,8 @@ class Book(models.Model):
         return self.title
 ```
 
+:::
+
 Key design choices:
 
 - **`TolerantJSONField`** parses JSON arrays for the `authors` list safely, mapping nicely to Typesense's `string[]` field.
@@ -342,7 +341,17 @@ Key design choices:
 
 ## Step 7: Set up automatic collection creation
 
+### Why use a string array for authors?
+
+Let's say you search for *The Django Book*. Its authors, Adrian Holovaty and Jacob Kaplan-Moss, share a single document. With a string array, you can search for either author and count the book once under each name when you request author facets.
+
+```python
+{'name': 'authors', 'type': 'string[]', 'facet': True},
+```
+
 Add this to `books/search/collections.py`:
+
+::: details View books/search/collections.py
 
 ```python
 import logging
@@ -380,15 +389,36 @@ def initialize_typesense():
         logger.error('Error initializing Typesense collection: %s', e)
 ```
 
+:::
+
 Fields marked `facet: True` can be used for filtering and aggregation in search results.
 
 ## Step 8: Implement paginated sync from PostgreSQL to Typesense
 
-Add this to `books/search/sync.py`.
+Create `books/search/sync.py` using the complete file below. It implements two sync patterns.
 
-This file implements two sync patterns:
-**Paginated full sync** (`run_full_sync`) runs on a fresh database by fetching 1,000 rows at a time, to avoid memory issues with huge tables.
-**Incremental sync** (`run_incremental_sync`) only queries records where `updated_at > last_sync_time` so it only indexes recent changes. 
+- **Paginated full sync** (`run_full_sync`) reads active books in batches of 1,000 when the Typesense collection is empty or you request a manual sync.
+- **Incremental sync** (`run_incremental_sync`) checks `updated_at` for inserts and updates, then checks `deleted_at` for soft deletes.
+
+### Why use an upsert?
+
+The request handler and the background worker can both send *The Django Book* to Typesense. A second `create` with ID `"1"` would fail. An `upsert` creates the document if it's missing or replaces it if it exists. That's why we send the complete book even when only the rating count changes.
+
+```python
+typesense_client.collections[BOOKS_COLLECTION_NAME].documents.import_(documents, {'action': 'upsert'})
+```
+
+The import endpoint returns a result for each document. The sample logs import exceptions but can still advance the sync time. Before relying on retries in production, check every document result and save the timestamp only after all imports and deletes succeed.
+
+### How do we find deleted books?
+
+`Book.objects` hides soft-deleted books. We use `Book.all_objects` here because we still need their IDs to remove them from Typesense.
+
+```python
+deleted_books = Book.all_objects.filter(deleted_at__gt=current_last_sync)
+```
+
+::: details View books/search/sync.py
 
 ```python
 import logging
@@ -521,15 +551,28 @@ def determine_and_run_startup_sync():
         logger.error('Error during startup sync: %s', error)
 ```
 
+:::
+
 Sync design highlights:
 
 - **`threading.Lock`** ensures thread-safe reads and updates to `_last_sync_time` when accessed concurrently by background worker threads and API request handlers.
-- **Keyset pagination (`BATCH_SIZE = 1000`)** fetches database records in fixed chunks using `id__gt=last_id` for both full and incremental syncs, keeping memory consumption low regardless of database size.
-- **Startup sync recovery** sets `_last_sync_time` to epoch on boot when Typesense already contains data, ensuring any database updates missed while Typesense was offline are automatically backfilled.
+- **Keyset pagination (`BATCH_SIZE = 1000`)** fetches active books in fixed chunks using `id__gt=last_id` for both full and incremental syncs.
+- **Startup sync recovery** sets `_last_sync_time` to epoch on boot when Typesense already contains data, which lets the worker retry changes made while the app was offline.
 
 ## Step 9: Add the background sync worker
 
-Add this to `books/search/worker.py`. This uses `apscheduler` to run a thread alongside your Django app:
+In `books/search/worker.py`, we use APScheduler to run the incremental sync every 60 seconds. If a job is still running, the next one skips that interval.
+
+```python
+acquired = _sync_job_lock.acquire(blocking=False)
+if not acquired:
+    logger.info('Sync already running, skipping this iteration.')
+    return
+```
+
+You can see the difference in `GET /sync/status/`. Between runs, `syncWorkerRunning` is `true` because the scheduler is running, while `syncJobActive` is `false` because the lock is free.
+
+::: details View books/search/worker.py
 
 ```python
 import logging
@@ -572,7 +615,11 @@ def get_sync_status():
     }
 ```
 
+:::
+
 To wire this up cleanly when Django boots, define the `books/search/__init__.py`:
+
+::: details View books/search/__init__.py
 
 ```python
 from .client import typesense_client
@@ -581,7 +628,11 @@ from .sync import run_full_sync, run_incremental_sync, determine_and_run_startup
 from .worker import start_background_sync_worker, get_sync_status
 ```
 
+:::
+
 Then tie it all together in `books/apps.py`. This runs the initial sync in a thread when Django starts up so you don't block the `manage.py runserver` process:
+
+::: details View books/apps.py
 
 ```python
 import sys
@@ -627,9 +678,24 @@ class BooksConfig(AppConfig):
             thread.start()
 ```
 
+:::
+
 ## Step 10: Build the API Views
 
-Add the HTTP handlers to `books/views.py`. These views manage CRUD operations on Postgres and provide a real-time sync function to immediately insert single records to Typesense right after they hit the database, meaning results are immediately searchable without waiting for the background thread's 60-second cycle.
+### How does the search query work?
+
+We search both the title and the authors. A facet in the collection schema makes counts available. To return counts in `facet_counts`, add `'facet_by': 'authors'` to this search.
+
+```python
+search_results = typesense_client.collections[BOOKS_COLLECTION_NAME].documents.search({
+    'q': query,
+    'query_by': 'title,authors',
+})
+```
+
+Add the HTTP handlers to `books/views.py`. The views write to PostgreSQL and attempt to update Typesense before returning the HTTP response.
+
+::: details View books/views.py
 
 ```python
 import json
@@ -774,14 +840,18 @@ def sync_status(request):
     })
 ```
 
+:::
+
 API Implementation Highlights:
 
-- **`@csrf_exempt`** is applied to mutating endpoints (`POST`, `PUT`, `DELETE`) because this is a stateless REST API designed for decoupled clients (mobile apps, SPAs, external services) that use token/key authentication rather than Django session cookies.
+- **`@csrf_exempt`** disables Django’s CSRF checks on these views. The sample has no authentication. If you use session cookies, remove the exemption and send the CSRF token with writes.
 - **`MUTABLE_FIELDS` allowlist** prevents mass-assignment vulnerabilities by filtering client payloads to allowed attributes only, ignoring internal or system fields like `id`, `created_at`, or `deleted_at`.
-- **Real-time sync helpers (`sync_book_to_typesense`, `delete_book_from_typesense`)** immediately mirror database writes to Typesense during CRUD operations, providing sub-millisecond search freshness without waiting for the 60-second periodic worker.
+- **Real-time sync helpers (`sync_book_to_typesense`, `delete_book_from_typesense`)** attempt to index each change before the view responds. If the Typesense call fails, the view logs the error.
 - **`HttpResponse(status=204)`** returns an empty response body on `DELETE` requests in accordance with HTTP spec (RFC 9110).
 
 Map these views in `books/urls.py`:
+
+::: details View books/urls.py
 
 ```python
 from django.urls import path
@@ -795,6 +865,8 @@ urlpatterns = [
     path('sync/status/', views.sync_status, name='sync_status'),
 ]
 ```
+
+:::
 
 And in the generated `typesensedjango/urls.py`, replace everything below the docstring with:
 
@@ -832,7 +904,7 @@ Starting background periodic sync worker (every 60s)...
 
 ## Testing the API
 
-**Create a book** - syncs to Typesense immediately:
+**Create a book**
 
 ```bash
 curl -X POST http://localhost:8000/books/ \
@@ -853,6 +925,20 @@ curl -X POST http://localhost:8000/books/ \
 curl "http://localhost:8000/search/?q=django+book"
 curl "http://localhost:8000/search/?q=holovety"   # typo - still finds Holovaty
 ```
+
+Both searches should find *The Django Book*. The second query uses `holovety`, which matches *Adrian Holovaty* despite the typo.
+
+**Update the rating count** using the ID returned by `POST /books/`. If the ID was `1`, run the following commands.
+
+```bash
+curl -X PUT http://localhost:8000/books/1/ \
+  -H "Content-Type: application/json" \
+  -d '{"ratings_count": 5501}'
+
+curl "http://localhost:8000/search/?q=django+book"
+```
+
+Once indexing finishes, look for `"id": "1"` and `"ratings_count": 5501` in `results[0].document`. You should still see just one match for the book.
 
 **Trigger a manual sync** (useful after bulk database changes):
 
@@ -891,13 +977,21 @@ The three sync strategies complement each other:
 
 | Strategy | When | Latency | Use case |
 | --- | --- | --- | --- |
-| Real-time (view handler) | On each CRUD write | < 100ms | Individual creates, updates, deletes |
-| Periodic (worker) | Every 60 seconds | Up to 60s | Catch-up for any missed real-time syncs |
+| Real-time (view handler) | On each CRUD write | Depends on indexing time | Individual creates, updates, deletes |
+| Periodic (worker) | Every 60 seconds | Depends on sync duration and retries | Catch-up for any missed real-time syncs |
 | Manual (`POST /sync/`) | On demand | Depends on volume | After bulk DB imports, after outages |
 
-The periodic sync is the safety net. Even if the real-time sync fails (e.g. Typesense was briefly down), the periodic sync picks up changes by comparing `updated_at` for inserts and updates, and `deleted_at` for soft deletes, against `last_sync_time`.
+If the initial write to Typesense fails, the periodic sync can pick up the change on its next run. Check the worker logs for import errors, especially after an outage.
 
 ## Production Considerations
+
+### Recovering from an interrupted sync
+
+`POST /sync/` rereads active books. It skips soft-deleted rows, and a failed batch can still advance the timestamp. For a full rebuild, load active rows into a fresh collection and check the import results before switching searches to it.
+
+### Handling concurrent writes
+
+`threading.Lock` protects the timestamp within a process. It doesn't serialize a manual sync and a scheduled run. Run them through the same worker and record the start time of the last successful run in PostgreSQL.
 
 ### Restrict CORS origins
 
