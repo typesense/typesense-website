@@ -117,20 +117,35 @@ cd typesense-node-sequelize-search-app
 npm init -y
 
 # Install production dependencies
-npm install express@4.22.3 sequelize@6.37.8 pg@8.23.1 pg-hstore@2.3.4 typesense@1.8.2 dotenv@16.6.1 cors@2.8.6 node-cron@3.0.3
+npm install --save-exact express@4.22.3 sequelize@6.37.8 pg@8.23.1 pg-hstore@2.3.4 typesense@1.8.2 dotenv@16.6.1 cors@2.8.6 node-cron@3.0.3
 
 # Install development dependencies
-npm install -D typescript@5.9.3 @types/node@20.19.43 @types/express@4.17.25 @types/cors@2.8.19 @types/node-cron@3.0.11 ts-node-dev@2.0.0
+npm install -D --save-exact typescript@5.9.3 @types/node@20.19.43 @types/express@4.17.25 @types/cors@2.8.19 @types/node-cron@3.0.11 ts-node-dev@2.0.0
 ```
 
-Copy the sample's [`tsconfig.json`](https://github.com/typesense/code-samples/blob/master/typesense-node-sequelize-full-text-search/tsconfig.json) into the project root.
+Create `tsconfig.json` in the project root:
+
+```json
+{
+  "compilerOptions": {
+    "target": "es2022",
+    "module": "commonjs",
+    "rootDir": "./src",
+    "outDir": "./dist",
+    "esModuleInterop": true,
+    "forceConsistentCasingInFileNames": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "resolveJsonModule": true
+  },
+  "include": ["src/**/*"]
+}
+```
 
 Then add a `dev` script to the `scripts` section of `package.json`. We'll use it to start the server later on:
 
-```json
-"scripts": {
-  "dev": "ts-node-dev --respawn --transpile-only src/server.ts"
-}
+```bash
+npm pkg set scripts.dev="ts-node-dev --respawn --transpile-only src/server.ts"
 ```
 
 What each dependency does:
@@ -399,150 +414,78 @@ import { Book } from '../models/Book';
 import { typesenseClient } from './client';
 import { BOOKS_COLLECTION_NAME } from './collections';
 
-export let lastSyncTime: Date = new Date(0);
-
+export let lastSyncTime = new Date(0);
 const BATCH_SIZE = 1000;
 
-export async function runFullSync() {
-  console.log('Running full sync...');
+export function runFullSync() {
+  return syncBooks();
+}
+
+export function runIncrementalSync() {
+  return syncBooks(lastSyncTime);
+}
+
+async function syncBooks(since?: Date) {
+  const startedAt = new Date();
+  const label = since ? 'Incremental sync' : 'Full sync';
+  console.log(since ? `Running incremental sync since ${since.toISOString()}...` : 'Running full sync...');
+
+  const changes = since ? {
+    [Op.or]: [
+      { updated_at: { [Op.gt]: since } },
+      { deleted_at: { [Op.gt]: since } },
+    ],
+  } : {};
+
+  const collection = typesenseClient.collections(BOOKS_COLLECTION_NAME);
   let lastId = 0;
-  let hasMore = true;
   let totalProcessed = 0;
 
-  while (hasMore) {
-    let books: Book[];
-    try {
-      books = await Book.findAll({
-        where: { id: { [Op.gt]: lastId } },
-        limit: BATCH_SIZE,
-        order: [['id', 'ASC']],
-        paranoid: true, // Only fetch active records
-      });
-    } catch (err) {
-      console.error('Database error during full sync fetching:', err);
-      break; // Abort this sync run gracefully on DB failure
+  while (true) {
+    const books = await Book.findAll({
+      where: { id: { [Op.gt]: lastId }, ...changes },
+      limit: BATCH_SIZE,
+      order: [['id', 'ASC']],
+      paranoid: false, // Include soft-deleted books so we can remove them from Typesense.
+    });
+    if (books.length === 0) break;
+
+    const documents = books.filter(b => !b.deleted_at).map(b => ({
+      id: b.id.toString(),
+      title: b.title,
+      authors: b.authors,
+      publication_year: b.publication_year || 0,
+      average_rating: b.average_rating || 0.0,
+      image_url: b.image_url || '',
+      ratings_count: b.ratings_count || 0,
+    }));
+
+    if (documents.length > 0) {
+      await collection.documents().import(documents, { action: 'upsert' });
     }
 
-    if (books.length === 0) {
-      hasMore = false;
-      break;
+    for (const book of books) {
+      if (!book.deleted_at) continue;
+      try {
+        await collection.documents(book.id.toString()).delete();
+      } catch (err) {
+        // A real-time delete may have already removed this book.
+        if ((err as { httpStatus?: number }).httpStatus !== 404) throw err;
+      }
     }
 
     lastId = books[books.length - 1].id;
-
-    const documents = books.map((b) => ({
-      id: b.id.toString(),
-      title: b.title,
-      authors: b.authors,
-      publication_year: b.publication_year || 0,
-      average_rating: b.average_rating || 0.0,
-      image_url: b.image_url || '',
-      ratings_count: b.ratings_count || 0,
-    }));
-
-    try {
-      await typesenseClient.collections(BOOKS_COLLECTION_NAME).documents().import(documents, { action: 'upsert' });
-      totalProcessed += documents.length;
-      console.log(`Full sync: Processed ${totalProcessed} books.`);
-    } catch (err) {
-      console.error('Error importing documents during full sync', err);
-      // We can choose to break or continue here; breaking is safer on Typesense errors
-      break;
-    }
+    totalProcessed += books.length;
+    console.log(`${label}: Processed ${totalProcessed} books.`);
   }
 
-  // Update lastSyncTime to now
-  lastSyncTime = new Date();
-  console.log('Full sync completed.');
-}
-
-export async function runIncrementalSync() {
-  console.log(`Running incremental sync since ${lastSyncTime.toISOString()}...`);
-
-  // 1. Find newly created or updated books
-  const updatedBooks = await Book.findAll({
-    where: {
-      updated_at: {
-        [Op.gt]: lastSyncTime,
-      },
-    },
-    paranoid: true, // Only active
-  });
-
-  if (updatedBooks.length > 0) {
-    const documents = updatedBooks.map((b) => ({
-      id: b.id.toString(),
-      title: b.title,
-      authors: b.authors,
-      publication_year: b.publication_year || 0,
-      average_rating: b.average_rating || 0.0,
-      image_url: b.image_url || '',
-      ratings_count: b.ratings_count || 0,
-    }));
-
-    try {
-      await typesenseClient.collections(BOOKS_COLLECTION_NAME).documents().import(documents, { action: 'upsert' });
-      console.log(`Incremental sync: Upserted ${documents.length} books.`);
-    } catch (err) {
-      console.error('Error upserting documents in incremental sync', err);
-    }
-  }
-
-  // 2. Find soft-deleted books
-  const deletedBooks = await Book.findAll({
-    where: {
-      deleted_at: {
-        [Op.gt]: lastSyncTime,
-      },
-    },
-    paranoid: false, // Include soft-deleted
-  });
-
-  if (deletedBooks.length > 0) {
-    for (const book of deletedBooks) {
-      try {
-        await typesenseClient.collections(BOOKS_COLLECTION_NAME).documents(book.id.toString()).delete();
-        console.log(`Incremental sync: Deleted book ${book.id} from Typesense.`);
-      } catch (err) {
-        // Typesense might return 404 if document doesn't exist, which is fine
-        const error = err as { httpStatus?: number };
-        if (error.httpStatus !== 404) {
-          console.error(`Error deleting book ${book.id} from Typesense`, err);
-        }
-      }
-    }
-  }
-
-  lastSyncTime = new Date();
-  console.log('Incremental sync completed.');
-}
-
-export async function determineAndRunStartupSync() {
-  try {
-    const searchStats = await typesenseClient.collections(BOOKS_COLLECTION_NAME).retrieve();
-    const docCount = searchStats.num_documents;
-
-    if (docCount === 0) {
-      // Empty Typesense collection, full sync
-      await runFullSync();
-    } else {
-      // Typesense has data, get latest updated_at from DB
-      const latestBook = await Book.findOne({
-        order: [['updated_at', 'DESC']],
-        paranoid: false, // Check across all records
-      });
-
-      if (latestBook?.updated_at) {
-        lastSyncTime = latestBook.updated_at;
-      }
-
-      await runIncrementalSync();
-    }
-  } catch (error) {
-    console.error('Error during startup sync:', error);
-  }
+  // Only advance after all pages succeed. Pick up concurrent writes on the next run.
+  lastSyncTime = startedAt;
+  console.log(`${label} completed.`);
 }
 ```
+
+Since `lastSyncTime` is stored in memory, the server runs a full sync on startup to pick up changes made while it was offline. After a successful sync, we save the time the sync started so that the next run picks up changes made during the sync.
 
 :::warning Sequelize Paranoid Tables
 When searching for soft-deleted records to remove from Typesense, you MUST pass `{ paranoid: false }` into `Book.findAll(...)`. Otherwise, Sequelize's default behavior will automatically exclude rows where `deleted_at` is not null, and the records will forever linger in your Typesense index as ghosts.
@@ -598,7 +541,7 @@ import { BOOKS_COLLECTION_NAME } from '../search/collections';
 
 const router = Router();
 
-// Helper for real-time async sync
+// Sync a book before returning the response.
 const syncBookToTypesense = async (book: Book) => {
   try {
     const document = {
@@ -624,7 +567,7 @@ const deleteBookFromTypesense = async (id: number) => {
   try {
     await typesenseClient.collections(BOOKS_COLLECTION_NAME).documents(id.toString()).delete();
   } catch (err) {
-    console.error(`Failed to delete book ${id} from Typesense`, err);
+    if ((err as { httpStatus?: number }).httpStatus !== 404) throw err;
   }
 };
 
@@ -670,7 +613,6 @@ router.post('/', async (req: Request, res: Response) => {
   try {
     const book = await Book.create(req.body);
 
-    // Real-time async sync (now awaited to ensure consistency in tests)
     await syncBookToTypesense(book);
 
     res.status(201).json(book);
@@ -689,7 +631,6 @@ router.put('/:id', async (req: Request, res: Response) => {
 
     await book.update(req.body);
 
-    // Real-time async sync (now awaited to ensure consistency in tests)
     await syncBookToTypesense(book);
 
     res.json(book);
@@ -708,8 +649,7 @@ router.delete('/:id', async (req: Request, res: Response) => {
 
     await book.destroy();
 
-    // Real-time async sync
-    deleteBookFromTypesense(book.id);
+    await deleteBookFromTypesense(book.id);
 
     res.status(204).send();
   } catch (error) {
@@ -757,7 +697,6 @@ router.get('/search', async (req: Request, res: Response) => {
 // POST /sync - Trigger manual sync
 router.post('/sync', async (_req: Request, res: Response) => {
   try {
-    // We run full sync here for manual trigger, but you could also run incremental
     await runFullSync();
 
     res.json({
@@ -790,7 +729,7 @@ import cors from 'cors';
 import { env } from './config/env';
 import { sequelize } from './config/database';
 import { initializeTypesense } from './search/collections';
-import { determineAndRunStartupSync } from './search/sync';
+import { runFullSync } from './search/sync';
 import { startBackgroundSyncWorker } from './search/worker';
 
 import booksRouter from './routes/books';
@@ -820,7 +759,7 @@ async function startServer() {
 
     // 3. Run Startup Sync
     console.log('Running startup sync...');
-    await determineAndRunStartupSync();
+    await runFullSync();
 
     // 4. Start Background Worker
     startBackgroundSyncWorker();
