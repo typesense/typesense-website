@@ -890,11 +890,7 @@ def find_title(user_query: str) -> list:
     ]
 
 
-async def search_movies(user_query: str):
-    hits = find_title(user_query)
-    if hits:
-        return hits, None
-
+async def search_recommendations(user_query: str):
     # ------------------------------------------------------------------
     # Step 1 — Parse query into hard filters + semantic theme
     # ------------------------------------------------------------------
@@ -950,7 +946,11 @@ async def main(message: cl.Message):
         return
 
     try:
-        hits, filter_by = await search_movies(user_query)
+        hits = find_title(user_query)
+        exact_title = bool(hits)
+        filter_by = None
+        if not exact_title:
+            hits, filter_by = await search_recommendations(user_query)
     except Exception:
         await cl.Message(content="❌ Movie search failed. Please try again.").send()
         return
@@ -1011,7 +1011,7 @@ async def main(message: cl.Message):
     # ------------------------------------------------------------------
     # Step 4 — Format and send final response
     # ------------------------------------------------------------------
-    response_content = "### Here are movies that I recommend:\n\n"
+    response_content = "" if exact_title else "### Here are movies that I recommend:\n\n"
 
     for movie in movies:
         providers = movie.get("watch_providers", {})
