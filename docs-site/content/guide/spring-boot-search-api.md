@@ -674,6 +674,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.typesense.api.Client;
+import org.typesense.api.exceptions.ObjectNotFound;
 import org.typesense.api.FieldTypes;
 import org.typesense.model.CollectionSchema;
 import org.typesense.model.DeleteDocumentsParameters;
@@ -742,12 +743,12 @@ public class TypesenseService {
 
     // --- Collection management ---
 
-    public void initializeCollection() throws Exception {
+    private void initializeCollection() throws Exception {
         log.info("Initializing Typesense collection '{}'...", collectionName);
         try {
             client.collections(collectionName).retrieve();
             log.info("Collection '{}' already exists, skipping creation", collectionName);
-        } catch (Exception e) {
+        } catch (ObjectNotFound e) {
             log.info("Collection '{}' not found, creating...", collectionName);
             CollectionSchema schema = new CollectionSchema();
             schema.name(collectionName)
@@ -782,6 +783,9 @@ public class TypesenseService {
 
     public synchronized SyncResult runSync() throws Exception {
         Instant since = getLastSyncTime();
+        if (Instant.EPOCH.equals(since)) {
+            initializeCollection();
+        }
         Instant startedAt = Instant.now();
         int failed = syncBooksToTypesense(since);
         int deleted = syncSoftDeletesToTypesense(since);
@@ -954,6 +958,9 @@ The scheduler and `POST /sync` both call `runSync` in `TypesenseService.java`. N
 ```java
 public synchronized SyncResult runSync() throws Exception {
     Instant since = getLastSyncTime();
+    if (Instant.EPOCH.equals(since)) {
+        initializeCollection();
+    }
     Instant startedAt = Instant.now();
     int failed = syncBooksToTypesense(since);
     int deleted = syncSoftDeletesToTypesense(since);
@@ -986,7 +993,7 @@ public class TypesenseSyncScheduler {
     private static final Logger log = LoggerFactory.getLogger(TypesenseSyncScheduler.class);
 
     private final TypesenseService typesenseService;
-    private final AtomicBoolean initialSyncDone = new AtomicBoolean(false);
+    private final AtomicBoolean startupAttempted = new AtomicBoolean(false);
 
     public TypesenseSyncScheduler(TypesenseService typesenseService) {
         this.typesenseService = typesenseService;
@@ -994,13 +1001,6 @@ public class TypesenseSyncScheduler {
 
     @EventListener(ApplicationReadyEvent.class)
     public void onApplicationReady() {
-        try {
-            typesenseService.initializeCollection();
-        } catch (Exception e) {
-            log.error("Failed to initialize Typesense collection: {}", e.getMessage());
-            return;
-        }
-
         typesenseService.setSyncWorkerRunning(true);
 
         try {
@@ -1010,12 +1010,12 @@ public class TypesenseSyncScheduler {
             log.error("Initial sync failed: {}", e.getMessage());
         }
 
-        initialSyncDone.set(true);
+        startupAttempted.set(true);
     }
 
     @Scheduled(fixedDelayString = "${typesense.sync.interval-ms}")
     public void periodicSync() {
-        if (!initialSyncDone.get()) return;
+        if (!startupAttempted.get()) return;
 
         log.info("Running periodic sync...");
         try {
@@ -1033,7 +1033,7 @@ The error handling on the periodic sync is intentional: **only update `lastSyncT
 
 `@EventListener(ApplicationReadyEvent.class)` runs the initial sync after the entire Spring context is initialized. This guarantees the database connection, JPA repositories, and Typesense client are all ready.
 
-The `initialSyncDone` guard prevents `@Scheduled` from firing before the initial sync completes. Without it, the periodic sync could start during startup and race with the initial sync.
+The `startupAttempted` guard keeps the scheduled worker from running while the initial sync is in progress. If Typesense is down when Spring Boot starts, `lastSyncTime` stays at `Instant.EPOCH`. On its next run, the worker checks for the collection again and creates it if needed.
 
 ## Step 12: Build the CRUD API with real-time sync
 

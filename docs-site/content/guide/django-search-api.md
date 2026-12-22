@@ -355,7 +355,6 @@ Add this to `books/search/collections.py`:
 
 ```python
 import logging
-from .client import typesense_client
 
 logger = logging.getLogger(__name__)
 
@@ -374,19 +373,16 @@ books_collection_schema = {
     ]
 }
 
-def initialize_typesense():
-    try:
-        collections = typesense_client.collections.retrieve()
-        collection_exists = any(c['name'] == BOOKS_COLLECTION_NAME for c in collections)
+def initialize_typesense(typesense_client):
+    collections = typesense_client.collections.retrieve()
+    collection_exists = any(c['name'] == BOOKS_COLLECTION_NAME for c in collections)
 
-        if not collection_exists:
-            logger.info('Creating collection %s...', BOOKS_COLLECTION_NAME)
-            typesense_client.collections.create(books_collection_schema)
-            logger.info('Collection %s created successfully.', BOOKS_COLLECTION_NAME)
-        else:
-            logger.info('Collection %s already exists.', BOOKS_COLLECTION_NAME)
-    except Exception as e:
-        logger.error('Error initializing Typesense collection: %s', e)
+    if not collection_exists:
+        logger.info('Creating collection %s...', BOOKS_COLLECTION_NAME)
+        typesense_client.collections.create(books_collection_schema)
+        logger.info('Collection %s created successfully.', BOOKS_COLLECTION_NAME)
+    else:
+        logger.info('Collection %s already exists.', BOOKS_COLLECTION_NAME)
 ```
 
 :::
@@ -428,14 +424,15 @@ import datetime
 import threading
 from django.utils import timezone
 from .client import typesense_client
-from .collections import BOOKS_COLLECTION_NAME
+from .collections import BOOKS_COLLECTION_NAME, initialize_typesense
 
 logger = logging.getLogger(__name__)
 
 # Thread-safe sync state
 _sync_lock = threading.Lock()
 _run_lock = threading.Lock()
-_last_sync_time = datetime.datetime(1970, 1, 1, tzinfo=datetime.timezone.utc)
+_EPOCH = datetime.datetime(1970, 1, 1, tzinfo=datetime.timezone.utc)
+_last_sync_time = _EPOCH
 
 BATCH_SIZE = 1000
 
@@ -469,6 +466,9 @@ def run_incremental_sync():
 
 def _sync_books(since=None):
     from books.models import Book
+
+    if get_last_sync_time() == _EPOCH:
+        initialize_typesense(typesense_client)
 
     sync_started_at = timezone.now()
     collection = typesense_client.collections[BOOKS_COLLECTION_NAME]
@@ -526,7 +526,7 @@ Sync design highlights:
 
 - **`threading.Lock`** ensures thread-safe reads and updates to `_last_sync_time` when accessed concurrently by background worker threads and API request handlers.
 - **Keyset pagination (`BATCH_SIZE = 1000`)** fetches active books in fixed chunks using `id__gt=last_id` for both full and incremental syncs.
-- **Startup sync recovery** replays active books and soft deletes. We record the time the run started only after every batch succeeds. If a book changes while the run is in progress, the next run can still pick it up.
+- **Startup sync recovery** replays active books and soft deletes. If Typesense is down when Django starts, the worker checks for the `books` collection again on its next run and creates it if needed. We record the time the run started only after every batch succeeds. If a book changes while the run is in progress, the next run can still pick it up.
 
 ## Step 9: Add the background sync worker
 
@@ -620,7 +620,6 @@ class BooksConfig(AppConfig):
             return
 
         from .search import (
-            initialize_typesense,
             run_full_sync,
             start_background_sync_worker
         )
@@ -628,9 +627,6 @@ class BooksConfig(AppConfig):
 
         def _startup_sequence():
             try:
-                logger.info('Initializing Typesense...')
-                initialize_typesense()
-
                 logger.info('Running startup sync...')
                 try:
                     run_full_sync()
@@ -867,10 +863,9 @@ Expected startup output:
 ```plaintext
 Starting development server at http://127.0.0.1:8000/
 Quit the server with CONTROL-C.
-Initializing Typesense...
+Running startup sync...
 Creating collection books...
 Collection books created successfully.
-Running startup sync...
 Running full sync...
 Full sync completed.
 Starting background periodic sync worker (every 60s)...
