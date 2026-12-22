@@ -118,9 +118,18 @@ python -m venv .venv
 source .venv/bin/activate
 ```
 
-Copy the sample's [`requirements.txt`](https://github.com/typesense/code-samples/blob/master/typesense-django-full-text-search/requirements.txt) into the project root. Django 6.1 needs Python 3.12 or later, and the `django==5.2.20` line installs Django 5.2 LTS instead on Python 3.11.
+Create `requirements.txt` in the project root. Django 6.1 needs Python 3.12 or later, so on Python 3.11 we'll install Django 5.2 LTS instead:
 
-Then install them and scaffold the Django project:
+```text
+django==5.2.20 ; python_full_version < '3.12'
+django==6.1.4 ; python_full_version >= '3.12'
+apscheduler==3.11.3
+psycopg2-binary==2.9.13
+python-dotenv==1.2.4
+typesense==2.2.0
+```
+
+Then install the dependencies and scaffold the Django project:
 
 ```bash
 pip install -r requirements.txt
