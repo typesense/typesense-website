@@ -81,7 +81,23 @@ python3 -m venv .venv
 source .venv/bin/activate
 ```
 
-Copy the sample's [`requirements.txt`](https://github.com/typesense/code-samples/blob/master/typesense-langchain-ai-search/requirements.txt) into the project root and install the dependencies:
+Add the following to `requirements.txt` in the project root:
+
+```text
+chainlit==2.12.0
+langchain==1.7.0
+langchain-openai==1.8.11
+typesense==2.2.0
+python-dotenv==1.2.4
+requests==2.34.2
+pandas==3.1.2
+numpy==2.4.6 ; python_full_version < '3.12'
+numpy==2.5.5 ; python_full_version >= '3.12'
+fastapi==0.168.3
+uvicorn==0.58.0
+```
+
+Then install the dependencies:
 
 ```bash
 pip install -r requirements.txt
@@ -97,6 +113,7 @@ What each dependency does:
 - [**requests**](https://pypi.org/project/requests/) - HTTP library for making API calls to external services
 - [**pandas**](https://pypi.org/project/pandas/) - Loads and cleans the movie dataset in `seed.py`
 - [**NumPy**](https://numpy.org/) - Converts the embeddings into arrays in `app/core/models.py`
+- **FastAPI** and **Uvicorn** - Serve the Chainlit app
 
 ## Step 3: Create the project structure
 
@@ -425,7 +442,118 @@ When seeding large datasets (e.g., millions of records), be extremely mindful of
 
 ### Real-Time Streaming Availability (`app/services/motn.py`)
 
-While our initial seed data contains static details like overviews and cast members, we want to fetch the latest, live streaming availability and posters when a user searches for a movie. Copy [`motn.py`](https://github.com/typesense/code-samples/blob/master/typesense-langchain-ai-search/app/services/motn.py) into `app/services/`.
+While our initial seed data contains static details like overviews and cast members, we want to fetch the latest, live streaming availability and posters when a user searches for a movie.
+
+In `app/services/motn.py`:
+
+```python
+import time
+import requests
+from app.core.env import get_env
+from urllib3.util import Retry
+from requests.adapters import HTTPAdapter
+
+from langchain_core.tools import tool
+
+def _make_motn_session() -> requests.Session:
+    """Creates a fresh Movie of the Night session with retry strategy"""
+    session = requests.Session()
+    session.headers.update({
+        "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        "accept": "application/json"
+    })
+    retry_strategy = Retry(
+        total=3,
+        backoff_factor=1.0,
+        status_forcelist=[429, 500, 502, 503, 504],
+        allowed_methods=["GET"],
+        raise_on_status=False
+    )
+    adapter = HTTPAdapter(max_retries=retry_strategy)
+    session.mount("https://", adapter)
+    session.mount("http://", adapter)
+    return session
+
+def _motn_get(url: str, headers: dict, max_retries: int = 3) -> requests.Response | None:
+    """
+    GET with manual retry for ConnectionResetError.
+    Creates a fresh session per retry instead of reusing a potentially
+    stale pooled connection.
+    """
+    for attempt in range(max_retries):
+        session = _make_motn_session()
+        try:
+            resp = session.get(url, headers=headers, timeout=8)
+            return resp
+        except (ConnectionError, requests.exceptions.ConnectionError) as e:
+            if attempt < max_retries - 1:
+                wait = 1.0 * (attempt + 1)
+                print(f"[MOTN] Connection reset on attempt {attempt + 1}, retrying in {wait}s...")
+                time.sleep(wait)
+            else:
+                print(f"[MOTN] All {max_retries} attempts failed for {url}: {e}")
+                return None
+        finally:
+            session.close()
+    return None
+
+@tool
+def fetch_motn_info(movie_id: str) -> dict:
+    """Fetches watch providers (streaming/rent/buy) and poster paths from the Movie of the Night API using the movie's TMDB ID."""
+    motn_key = get_env("MOTN_API_KEY")
+    info = {
+        "poster_url": None,
+        "watch_providers": {
+            "streaming": [],
+            "rent": [],
+            "buy": []
+        }
+    }
+
+    print(f"[MOTN] Fetching info for movie_id={movie_id}")
+
+    if not motn_key or motn_key == "1234":
+        return info
+
+    headers = {
+        "X-API-Key": motn_key
+    }
+
+    try:
+        url = f"https://api.movieofthenight.com/v4/shows/movie/{movie_id}"
+        resp = _motn_get(url, headers)
+        if resp and resp.status_code == 200:
+            data = resp.json()
+
+            # Fetch poster
+            image_set = data.get("imageSet", {})
+            vertical_poster = image_set.get("verticalPoster", {})
+            info["poster_url"] = vertical_poster.get("w480") or vertical_poster.get("w360") or vertical_poster.get("original")
+
+            # Fetch watch providers for US
+            streaming_options = data.get("streamingOptions", {})
+            us_providers = streaming_options.get("us", [])
+
+            for provider in us_providers:
+                service_name = provider.get("service", {}).get("name", "")
+                stream_type = provider.get("type", "")
+
+                if stream_type == "subscription":
+                    info["watch_providers"]["streaming"].append(service_name)
+                elif stream_type == "rent":
+                    info["watch_providers"]["rent"].append(service_name)
+                elif stream_type == "buy":
+                    info["watch_providers"]["buy"].append(service_name)
+
+            # Deduplicate provider lists
+            for k in info["watch_providers"]:
+                info["watch_providers"][k] = list(set(info["watch_providers"][k]))
+
+    except Exception as e:
+        print(f"[WARNING] Failed to fetch MOTN info for movie {movie_id}: {e}")
+
+    return info
+```
 
 We define this API client as a LangChain `@tool`. The `@tool` decorator transforms a standard Python function into a structured tool that LangChain agents or chains can automatically inspect, understand (via its schema and docstring), and execute as part of an agentic workflow. Here, it queries the Movie of the Night API using the TMDB movie ID to parse subscription, rent, and buy options for the US market.
 
@@ -696,29 +824,191 @@ The app displays the matching movies directly. If you want the LLM to explain wh
 
 ## Step 8: Build the Chainlit UI
 
-Finally, copy the sample's [`main.py`](https://github.com/typesense/code-samples/blob/master/typesense-langchain-ai-search/app/main.py) into `app/`. Here's the part of `@cl.on_message` that runs the search:
+Finally, tie everything together in `app/main.py`:
 
 ```python
-# Embed only the semantic/thematic part of the query
-query_vector = model.encode(semantic_query).tolist()
+import os
+import sys
 
-# Build Typesense search request
-# k:20 retrieves more candidates; flat_search_cutoff:20 forces exact ranking
-# when the filtered set is small (e.g. only 20 Will Smith movies exist)
-search_params = {
-    'collection': 'movies',
-    'q': '*',
-    'vector_query': f'embedding:([{",".join(map(str, query_vector))}], k:20, flat_search_cutoff: 20)'
-}
+# Prevent Engine.IO socket payload limit errors during fast hot-reloads
+from engineio.payload import Payload
+Payload.max_decode_packets = 256
 
-# Attach hard filters if present — this narrows candidates BEFORE vector ranking
-if filter_by:
-    search_params['filter_by'] = filter_by
+# Add project root to sys.path so 'app' imports work when executed via chainlit CLI
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-search_requests = {'searches': [search_params]}
-response = client.multi_search.perform(search_requests, {})
-search_results = response['results'][0]
-hits = search_results.get("hits", [])[:5]  # Top 5 from the broader k:20 pool
+import chainlit as cl
+from app.core.typesense import client
+from app.core.models import model
+from app.logic.query_parser import parse_query, build_filter_string
+from app.services.motn import fetch_motn_info
+from concurrent.futures import ThreadPoolExecutor
+
+
+# ---------------------------------------------------------------------------
+# Chainlit Handlers
+# ---------------------------------------------------------------------------
+@cl.on_chat_start
+async def start():
+    content = f"""
+<div style="text-align: center; margin-top: 2rem; margin-bottom: 2rem;">
+  <h1 style="font-size: 2.5rem; font-weight: 700; margin: 0 0 0.5rem 0; border: none; padding: 0;">AI Powered Movie Search</h1>
+  <div style="font-size: 1rem; color: #64748b; display: flex; align-items: center; justify-content: center; gap: 8px;">
+    <span>powered by</span>
+    <a href="https://typesense.org/" target="_blank" style="color: #d52b7f; text-decoration: none; font-family: monospace; font-size: 1.1rem;">
+      type<b>sense</b>|
+    </a>
+    <span>&amp;</span>
+    <a href="https://www.langchain.com/" target="_blank" style="display: inline-flex; align-items: center; text-decoration: none;">
+      🦜⛓️‍💥 LangChain
+    </a>
+  </div>
+</div>
+
+---
+### Try searching for:
+* *Will Smith movies with aliens and guns*
+* *a cool sci-fi movie similar to Interstellar*
+* *mind-bending thrillers directed by Christopher Nolan*
+* *heartwarming animations about family*
+"""
+    await cl.Message(content=content).send()
+
+@cl.on_message
+async def main(message: cl.Message):
+    user_query = message.content.strip()
+    if not user_query:
+        return
+
+    # ------------------------------------------------------------------
+    # Step 1 — Parse query into hard filters + semantic theme
+    # ------------------------------------------------------------------
+    async with cl.Step(name="Parsing query") as step:
+        step.input = user_query
+        parsed = parse_query(user_query)
+
+        semantic_query = parsed.get("semantic_query")
+        if not semantic_query or str(semantic_query).lower().strip() in ("null", "none"):
+            semantic_query = user_query
+        filters = parsed.get("filters", {})
+        filter_by = build_filter_string(filters, user_query)
+
+        active_filters = {k: v for k, v in filters.items() if v}
+        filter_summary = f"Filters: {active_filters}" if active_filters else "No hard filters detected."
+        step.output = f"Semantic query: '{semantic_query}'\n{filter_summary}"
+
+    # ------------------------------------------------------------------
+    # Step 2 — Embed semantic query + run Typesense vector search
+    # ------------------------------------------------------------------
+    async with cl.Step(name="Searching movie database") as step:
+        # Embed only the semantic/thematic part of the query
+        query_vector = model.encode(semantic_query).tolist()
+
+        # Build Typesense search request
+        # k:20 retrieves more candidates; flat_search_cutoff:20 forces exact ranking
+        # when the filtered set is small (e.g. only 20 Will Smith movies exist)
+        search_params = {
+            'collection': 'movies',
+            'q': '*',
+            'vector_query': f'embedding:([{",".join(map(str, query_vector))}], k:20, flat_search_cutoff: 20)'
+        }
+
+        # Attach hard filters if present — this narrows candidates BEFORE vector ranking
+        if filter_by:
+            search_params['filter_by'] = filter_by
+
+        try:
+            search_requests = {'searches': [search_params]}
+            response = client.multi_search.perform(search_requests, {})
+            search_results = response['results'][0]
+            hits = search_results.get("hits", [])[:5]  # Top 5 from the broader k:20 pool
+            step.input = f"Semantic: '{semantic_query}' | filter_by: {filter_by or 'None'}"
+            step.output = f"Found {len(hits)} matching documents in Typesense."
+        except Exception as e:
+            step.output = f"Error during vector search: {e}"
+            await cl.Message(content=f"❌ Error performing search: {e}").send()
+            return
+
+    if not hits:
+        # Provide a helpful message if filters were too restrictive
+        no_result_msg = f"Sorry, I couldn't find any movies matching: *\"{user_query}\"*"
+        if filter_by:
+            no_result_msg += f"\n\n> ℹ️ Search was filtered by: `{filter_by}`. Try rephrasing if this seems too strict."
+        await cl.Message(content=no_result_msg).send()
+        return
+
+    # ------------------------------------------------------------------
+    # Step 3 — Enrich results with MOTN watch providers + posters
+    # ------------------------------------------------------------------
+    async with cl.Step(name="Retrieving streaming availability") as step:
+
+        movies = []
+
+        # Run MOTN info fetches in parallel
+        with ThreadPoolExecutor(max_workers=len(hits)) as executor:
+            # Map future to corresponding hit document
+            future_to_hit = {}
+            for hit in hits:
+                doc = hit.get("document", {})
+                movie_id = doc.get("id")
+                future = executor.submit(fetch_motn_info.invoke, {"movie_id": movie_id})
+                future_to_hit[future] = hit
+
+            # Retrieve results in order of submissions
+            for future in future_to_hit:
+                hit = future_to_hit[future]
+                doc = hit.get("document", {})
+                try:
+                    motn_info = future.result()
+                except Exception as e:
+                    print(f"[WARNING] Failed to fetch parallel MOTN info: {e}")
+                    motn_info = {
+                        "poster_url": None,
+                        "watch_providers": {"streaming": [], "rent": [], "buy": []}
+                    }
+
+                movie_item = {
+                    "title": doc.get("title"),
+                    "overview": doc.get("overview"),
+                    "genres": doc.get("genres", []),
+                    "release_year": doc.get("release_year"),
+                    "cast": doc.get("cast", []),
+                    "director": doc.get("director"),
+                    "poster_url": motn_info["poster_url"],
+                    "watch_providers": motn_info["watch_providers"],
+                    "score": hit.get("vector_distance")
+                }
+                movies.append(movie_item)
+
+        step.output = f"Fetched watch providers and poster details for {len(movies)} movies in parallel."
+
+    # ------------------------------------------------------------------
+    # Step 4 — Format and send final response
+    # ------------------------------------------------------------------
+    response_content = "### Here are movies that I recommend:\n\n"
+
+    for movie in movies:
+        providers = movie.get("watch_providers", {})
+        streaming = providers.get("streaming", [])
+        rent = providers.get("rent", [])
+
+        stream_str = ", ".join(streaming) if streaming else "Not available on subscription streaming"
+        rent_str = ", ".join(rent[:4]) if rent else "Not listed"
+
+        response_content += f"#### 🎥 {movie['title']} ({movie.get('release_year', 'N/A')})\n"
+
+        if movie.get("poster_url"):
+            response_content += f"![Poster]({movie['poster_url']})\n\n"
+
+        response_content += f"**Director:** {movie.get('director', 'Unknown')} | **Genres:** {', '.join(movie.get('genres', []))}\n"
+        response_content += f"**Cast:** {', '.join(movie.get('cast', []))}\n"
+        response_content += f"**Relevance Score:** {(1 - movie['score']):.3f}\n"
+        response_content += f"**Synopsis:** {movie['overview']}\n\n"
+        response_content += f"📺 **Stream (US):** {stream_str}\n"
+        response_content += f"💳 **Rent/Buy:** {rent_str}\n\n"
+        response_content += "---\n\n"
+
+    await cl.Message(content=response_content).send()
 ```
 
 In this UI configuration, we utilize **Chainlit's lifecycle handlers** to coordinate the application state. When a user opens the chat, `@cl.on_chat_start` runs first to render a clean HTML landing interface displaying example queries. Once the user submits a prompt, `@cl.on_message` triggers the core retrieval and enrichment pipeline: it parses the query, executes a vector search against Typesense, fetches live streaming links from the MOTN tool in parallel using a `ThreadPoolExecutor` (to prevent sequential API request bottlenecks), and sends the formatted results back. We wrap each major phase inside a `cl.Step` context manager, which automatically displays loading indicators in the chat history so the user can track what the AI is doing in real-time.
