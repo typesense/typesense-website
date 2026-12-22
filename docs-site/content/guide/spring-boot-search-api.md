@@ -70,7 +70,7 @@ Before writing code, let's understand how the pieces fit together:
 Please ensure you have the following installed:
 
 - [Java 17+](https://adoptium.net/)
-- [Maven 3.9+](https://maven.apache.org/install.html) (or use the included Maven wrapper)
+- [Maven 3.9+](https://maven.apache.org/install.html)
 - [Docker](https://docs.docker.com/get-docker/) (for running Typesense and PostgreSQL)
 - Basic knowledge of Java, Spring Boot, and REST APIs
 
@@ -110,7 +110,137 @@ You can also set up a managed Typesense cluster on [Typesense Cloud](https://clo
 
 ## Step 2: Initialize your Spring Boot project
 
-You can bootstrap a new project using [Spring Initializr](https://start.spring.io/) with these dependencies: **Spring Web**, **Spring Data JPA**, **PostgreSQL Driver**, and **Lombok**, then replace the generated `pom.xml` with the sample's [`pom.xml`](https://github.com/typesense/code-samples/blob/master/typesense-springboot-full-text-search/pom.xml), which also adds the `typesense-java` and `dotenv-java` dependencies that Initializr doesn't list.
+Create a folder named `typesense-springboot-full-text-search` and add this `pom.xml` to the project root:
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+	<modelVersion>4.0.0</modelVersion>
+	<parent>
+		<groupId>org.springframework.boot</groupId>
+		<artifactId>spring-boot-starter-parent</artifactId>
+		<version>4.0.5</version>
+		<relativePath/> <!-- lookup parent from repository -->
+	</parent>
+	<groupId>org.typesense</groupId>
+	<artifactId>full-text-search</artifactId>
+	<version>0.0.1-SNAPSHOT</version>
+	<name/>
+	<description/>
+	<url/>
+	<licenses>
+		<license/>
+	</licenses>
+	<developers>
+		<developer/>
+	</developers>
+	<scm>
+		<connection/>
+		<developerConnection/>
+		<tag/>
+		<url/>
+	</scm>
+	<properties>
+		<java.version>17</java.version>
+	</properties>
+	<dependencies>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-data-jpa</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-webmvc</artifactId>
+		</dependency>
+
+		<dependency>
+			<groupId>org.typesense</groupId>
+			<artifactId>typesense-java</artifactId>
+			<version>1.3.0</version>
+		</dependency>
+		<dependency>
+			<groupId>org.postgresql</groupId>
+			<artifactId>postgresql</artifactId>
+			<scope>runtime</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.projectlombok</groupId>
+			<artifactId>lombok</artifactId>
+			<optional>true</optional>
+		</dependency>
+		<dependency>
+			<groupId>com.h2database</groupId>
+			<artifactId>h2</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-test</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>io.github.cdimascio</groupId>
+			<artifactId>dotenv-java</artifactId>
+			<version>3.0.0</version>
+		</dependency>
+	</dependencies>
+
+	<build>
+		<plugins>
+			<plugin>
+				<groupId>org.springframework.boot</groupId>
+				<artifactId>spring-boot-maven-plugin</artifactId>
+				<configuration>
+					<excludes>
+						<exclude>
+							<groupId>org.projectlombok</groupId>
+							<artifactId>lombok</artifactId>
+						</exclude>
+					</excludes>
+				</configuration>
+			</plugin>
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-compiler-plugin</artifactId>
+				<executions>
+					<execution>
+						<id>default-compile</id>
+						<phase>compile</phase>
+						<goals>
+							<goal>compile</goal>
+						</goals>
+						<configuration>
+							<annotationProcessorPaths>
+								<path>
+									<groupId>org.projectlombok</groupId>
+									<artifactId>lombok</artifactId>
+								</path>
+							</annotationProcessorPaths>
+						</configuration>
+					</execution>
+					<execution>
+						<id>default-testCompile</id>
+						<phase>test-compile</phase>
+						<goals>
+							<goal>testCompile</goal>
+						</goals>
+						<configuration>
+							<annotationProcessorPaths>
+								<path>
+									<groupId>org.projectlombok</groupId>
+									<artifactId>lombok</artifactId>
+								</path>
+							</annotationProcessorPaths>
+						</configuration>
+					</execution>
+				</executions>
+			</plugin>
+		</plugins>
+	</build>
+
+</project>
+```
 
 What each dependency does:
 
@@ -373,7 +503,6 @@ package org.typesense.full_text_search.repository;
 
 import java.time.Instant;
 import java.util.List;
-import java.util.Optional;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -384,12 +513,9 @@ import org.typesense.full_text_search.model.Book;
 
 public interface BookRepository extends JpaRepository<Book, Long> {
 
-    Page<Book> findByUpdatedAtAfterOrderByUpdatedAtAsc(Instant since, Pageable pageable);
+    Page<Book> findByUpdatedAtAfterOrderByUpdatedAtAscIdAsc(Instant since, Pageable pageable);
 
     long countByUpdatedAtAfter(Instant since);
-
-    @Query("SELECT MAX(b.updatedAt) FROM Book b")
-    Optional<Instant> findLatestUpdatedAt();
 
     @Query(value = "SELECT * FROM books WHERE deleted_at > :since",
             nativeQuery = true)
@@ -397,7 +523,7 @@ public interface BookRepository extends JpaRepository<Book, Long> {
 }
 ```
 
-`findByUpdatedAtAfterOrderByUpdatedAtAsc` is a Spring Data JPA derived query. Spring parses the method name and generates the SQL automatically. The `Pageable` parameter adds `LIMIT` and `OFFSET` for memory-efficient pagination.
+`findByUpdatedAtAfterOrderByUpdatedAtAscIdAsc` is a Spring Data JPA derived query. Spring parses the method name and generates the SQL automatically. The `Pageable` parameter adds `LIMIT` and `OFFSET` for memory-efficient pagination.
 
 `findDeletedBooksSince` uses a native query because it needs to bypass the `@SQLRestriction("deleted_at IS NULL")` filter to see soft-deleted rows.
 
@@ -457,18 +583,13 @@ public class BookService {
 
     @Transactional(readOnly = true)
     public Page<Book> findUpdatedSince(Instant since, int page, int pageSize) {
-        return bookRepository.findByUpdatedAtAfterOrderByUpdatedAtAsc(
+        return bookRepository.findByUpdatedAtAfterOrderByUpdatedAtAscIdAsc(
                 since, PageRequest.of(page - 1, pageSize));
     }
 
     @Transactional(readOnly = true)
     public long countUpdatedSince(Instant since) {
         return bookRepository.countByUpdatedAtAfter(since);
-    }
-
-    @Transactional(readOnly = true)
-    public Optional<Instant> findLatestUpdatedAt() {
-        return bookRepository.findLatestUpdatedAt();
     }
 
     @Transactional(readOnly = true)
@@ -511,7 +632,6 @@ import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.typesense.api.Client;
 import org.typesense.api.FieldTypes;
-import org.typesense.model.CollectionResponse;
 import org.typesense.model.CollectionSchema;
 import org.typesense.model.DeleteDocumentsParameters;
 import org.typesense.model.Field;
@@ -520,6 +640,7 @@ import org.typesense.model.IndexAction;
 import org.typesense.model.SearchParameters;
 import org.typesense.model.SearchResult;
 import org.typesense.full_text_search.model.Book;
+import tools.jackson.databind.json.JsonMapper;
 
 
 @Service
@@ -529,6 +650,7 @@ public class TypesenseService {
 
     private final Client client;
     private final BookService bookService;
+    private static final JsonMapper JSON = JsonMapper.builder().build();
 
     @Value("${typesense.collection-name}")
     private String collectionName;
@@ -548,6 +670,13 @@ public class TypesenseService {
     public TypesenseService(Client client, BookService bookService) {
         this.client = client;
         this.bookService = bookService;
+    }
+
+    @jakarta.annotation.PostConstruct
+    public void validateSyncSettings() {
+        if (batchSize < 1 || pageSize < 1) {
+            throw new IllegalArgumentException("Sync batch size and page size must be positive");
+        }
     }
 
     // --- Sync state accessors (thread-safe) ---
@@ -593,15 +722,6 @@ public class TypesenseService {
         }
     }
 
-    public long collectionDocumentCount() {
-        try {
-            CollectionResponse response = client.collections(collectionName).retrieve();
-            return response.getNumDocuments() != null ? response.getNumDocuments() : 0;
-        } catch (Exception e) {
-            return 0;
-        }
-    }
-
     // --- Search ---
 
     public SearchResult search(String query) throws Exception {
@@ -643,6 +763,9 @@ public class TypesenseService {
 
             String response = client.collections(collectionName).documents().import_(jsonl, importParams);
             int[] counts = countImportResults(response);
+            if (counts[0] + counts[1] != books.getNumberOfElements()) {
+                throw new IllegalStateException("Incomplete Typesense import response");
+            }
             totalSuccess += counts[0];
             totalFailure += counts[1];
 
@@ -660,19 +783,19 @@ public class TypesenseService {
     // --- Soft delete sync ---
 
     public int syncSoftDeletesToTypesense(Instant since) throws Exception {
+        if (!enableSoftDelete) return 0;
         List<Book> deletedBooks = bookService.findDeletedSince(since);
         if (deletedBooks.isEmpty()) return 0;
 
-        String idFilter = deletedBooks.stream()
-                .map(Book::getTypesenseId)
-                .collect(Collectors.joining(","));
-        String filterBy = "id:[" + idFilter + "]";
-
-        log.info("Deleting {} documents from Typesense", deletedBooks.size());
-
-        DeleteDocumentsParameters params = new DeleteDocumentsParameters();
-        params.filterBy(filterBy);
-        client.collections(collectionName).documents().delete(params);
+        for (int start = 0; start < deletedBooks.size(); start += batchSize) {
+            int end = Math.min(start + batchSize, deletedBooks.size());
+            String ids = deletedBooks.subList(start, end).stream()
+                    .map(Book::getTypesenseId)
+                    .collect(Collectors.joining(","));
+            DeleteDocumentsParameters params = new DeleteDocumentsParameters();
+            params.filterBy("id:=[" + ids + "]");
+            client.collections(collectionName).documents().delete(params);
+        }
 
         log.info("Successfully deleted {} documents from Typesense", deletedBooks.size());
         return deletedBooks.size();
@@ -717,38 +840,16 @@ public class TypesenseService {
 
     private String booksToJsonl(List<Book> books) {
         return books.stream()
-                .map(this::bookToJsonLine)
+                .map(this::bookToDocument)
+                .map(JSON::writeValueAsString)
                 .collect(Collectors.joining("\n"));
-    }
-
-    private String bookToJsonLine(Book book) {
-        String authors = "[]";
-        if (book.getAuthors() != null && !book.getAuthors().isEmpty()) {
-            authors = "[" + book.getAuthors().stream()
-                    .map(a -> "\"" + escapeJson(a) + "\"")
-                    .collect(Collectors.joining(",")) + "]";
-        }
-        return "{" +
-                "\"id\":\"" + escapeJson(book.getTypesenseId()) + "\"," +
-                "\"title\":\"" + escapeJson(book.getTitle() != null ? book.getTitle() : "") + "\"," +
-                "\"authors\":" + authors + "," +
-                "\"publication_year\":" + (book.getPublicationYear() != null ? book.getPublicationYear() : 0) + "," +
-                "\"average_rating\":" + (book.getAverageRating() != null ? book.getAverageRating() : 0.0) + "," +
-                "\"image_url\":\"" + escapeJson(book.getImageUrl() != null ? book.getImageUrl() : "") + "\"," +
-                "\"ratings_count\":" + (book.getRatingsCount() != null ? book.getRatingsCount() : 0) +
-                "}";
-    }
-
-    private static String escapeJson(String value) {
-        if (value == null) return "";
-        return value.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r");
     }
 
     private int[] countImportResults(String response) {
         int success = 0, failure = 0;
         if (response == null || response.isBlank()) return new int[]{success, failure};
         for (String line : response.split("\n")) {
-            if (line.contains("\"success\":true")) {
+            if (JSON.readTree(line).path("success").asBoolean(false)) {
                 success++;
             } else {
                 failure++;
@@ -803,10 +904,7 @@ Add this to `scheduler/TypesenseSyncScheduler.java`.
 
 Think of `TypesenseSyncScheduler` as a background job that wakes up every 60 seconds, syncs any changed books to Typesense, then goes back to sleep. Spring's `@Scheduled` annotation handles the timing, no manual thread management needed.
 
-On startup, the scheduler checks whether Typesense already has data before deciding how to sync:
-
-- **Typesense is empty** (first run or fresh instance): runs a full sync from epoch, all records from PostgreSQL are pushed to Typesense.
-- **Typesense already has data** (server restart): seeds `lastSyncTime` from `MAX(updated_at)` of the PostgreSQL table, then runs an incremental sync for only records changed since that timestamp. This avoids re-syncing thousands of already-indexed records on every restart.
+The scheduler stores `lastSyncTime` in memory. On startup, it syncs from `Instant.EPOCH` to pick up changes made while the app was offline. This reindexes active books and removes soft-deleted books from Typesense.
 
 ```java
 package org.typesense.full_text_search.scheduler;
@@ -820,7 +918,6 @@ import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
-import org.typesense.full_text_search.service.BookService;
 import org.typesense.full_text_search.service.TypesenseService;
 
 @Component
@@ -829,12 +926,10 @@ public class TypesenseSyncScheduler {
     private static final Logger log = LoggerFactory.getLogger(TypesenseSyncScheduler.class);
 
     private final TypesenseService typesenseService;
-    private final BookService bookService;
     private final AtomicBoolean initialSyncDone = new AtomicBoolean(false);
 
-    public TypesenseSyncScheduler(TypesenseService typesenseService, BookService bookService) {
+    public TypesenseSyncScheduler(TypesenseService typesenseService) {
         this.typesenseService = typesenseService;
-        this.bookService = bookService;
     }
 
     @EventListener(ApplicationReadyEvent.class)
@@ -849,18 +944,8 @@ public class TypesenseSyncScheduler {
         typesenseService.setSyncWorkerRunning(true);
 
         try {
-            long docCount = typesenseService.collectionDocumentCount();
-            if (docCount > 0) {
-                bookService.findLatestUpdatedAt().ifPresent(latest -> {
-                    typesenseService.setLastSyncTime(latest);
-                    log.info("Typesense already populated, seeding sync time from DB: {}", latest);
-                });
-            } else {
-                log.info("Typesense collection is empty, will run full sync");
-            }
-
-            Instant lastSyncTime = typesenseService.getLastSyncTime();
-            Instant newSyncTime = typesenseService.syncBooksToTypesense(lastSyncTime);
+            Instant newSyncTime = typesenseService.syncBooksToTypesense(Instant.EPOCH);
+            typesenseService.syncSoftDeletesToTypesense(Instant.EPOCH);
             typesenseService.setLastSyncTime(newSyncTime);
             log.info("Initial sync completed at {}", newSyncTime);
         } catch (Exception e) {
@@ -1114,11 +1199,100 @@ public class SyncController {
 
 The Typesense API key never appears in the response, it stays safely on the server.
 
-For the `/ping` health check, copy [`HealthController.java`](https://github.com/typesense/code-samples/blob/master/typesense-springboot-full-text-search/src/main/java/org/typesense/full_text_search/controller/HealthController.java) into `controller/`.
+For the `/ping` health check, add this to `controller/HealthController.java`:
+
+```java
+package org.typesense.full_text_search.controller;
+
+import java.util.Map;
+
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+public class HealthController {
+
+    @GetMapping("/ping")
+    public ResponseEntity<Map<String, String>> ping() {
+        return ResponseEntity.ok(Map.of("message", "pong"));
+    }
+}
+```
 
 ## Step 14: Wire everything together
 
-Copy [`DatabaseInitializer.java`](https://github.com/typesense/code-samples/blob/master/typesense-springboot-full-text-search/src/main/java/org/typesense/full_text_search/config/DatabaseInitializer.java) and [`WebConfig.java`](https://github.com/typesense/code-samples/blob/master/typesense-springboot-full-text-search/src/main/java/org/typesense/full_text_search/config/WebConfig.java) into `config/`. The first creates the database if needed, and the second allows cross-origin requests from your frontend.
+Add this to `config/DatabaseInitializer.java` to create the database if needed:
+
+```java
+package org.typesense.full_text_search.config;
+
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.ResultSet;
+import java.sql.Statement;
+
+public class DatabaseInitializer {
+
+    private DatabaseInitializer() {
+    }
+
+    public static void ensureDatabaseExists() {
+        String host = getSetting("DB_HOST");
+        String port = getSetting("DB_PORT");
+        String dbName = getSetting("DB_NAME");
+        String username = getSetting("DB_USER");
+        String password = getSetting("DB_PASSWORD");
+
+        if (host == null || port == null || dbName == null) return;
+
+        String baseUrl = "jdbc:postgresql://" + host + ":" + port + "/postgres";
+
+        try (Connection conn = DriverManager.getConnection(baseUrl, username, password);
+             Statement stmt = conn.createStatement()) {
+
+            ResultSet rs = stmt.executeQuery(
+                    "SELECT 1 FROM pg_database WHERE datname = '" + dbName + "'");
+
+            if (!rs.next()) {
+                stmt.execute("CREATE DATABASE " + dbName);
+                System.out.println("Database '" + dbName + "' created successfully");
+            }
+        } catch (Exception e) {
+            System.err.println("Failed to create database '" + dbName + "': " + e.getMessage());
+        }
+    }
+
+    // .env values are loaded as system properties; fall back to real environment variables
+    private static String getSetting(String key) {
+        String value = System.getProperty(key);
+        return value != null ? value : System.getenv(key);
+    }
+}
+```
+
+Add this to `config/WebConfig.java` to allow cross-origin requests from your frontend:
+
+```java
+package org.typesense.full_text_search.config;
+
+import org.springframework.context.annotation.Configuration;
+import org.springframework.web.servlet.config.annotation.CorsRegistry;
+import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+
+@Configuration
+public class WebConfig implements WebMvcConfigurer {
+
+    @Override
+    public void addCorsMappings(CorsRegistry registry) {
+        registry.addMapping("/**")
+                .allowedOrigins("*")
+                .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
+                .allowedHeaders("Origin", "Content-Type", "Accept", "Authorization")
+                .exposedHeaders("Content-Length");
+    }
+}
+```
 
 Then add this to `FullTextSearchApplication.java`:
 
@@ -1157,10 +1331,8 @@ public class FullTextSearchApplication {
 ## Step 15: Run your server
 
 ```bash
-./mvnw spring-boot:run
+mvn spring-boot:run
 ```
-
-If your project has no Maven wrapper, run `mvn spring-boot:run` instead.
 
 Expected startup output:
 
@@ -1178,7 +1350,6 @@ Started FullTextSearchApplication in 2.5 seconds (process running for 2.8)
 Initializing Typesense collection 'books'...
 Collection 'books' not found, creating...
 Collection 'books' created successfully
-Typesense collection is empty, will run full sync
 Starting incremental sync since 1970-01-01T00:00:00Z
 No changes to sync
 Initial sync completed at 2026-04-22T04:00:00.401141868Z
@@ -1294,6 +1465,7 @@ typesense.api-key=your-production-key
 ### Run with a production profile
 
 ```bash
+mvn package
 java -jar target/full-text-search-0.0.1-SNAPSHOT.jar --spring.profiles.active=prod
 ```
 
