@@ -873,11 +873,27 @@ async def start():
 """
     await cl.Message(content=content).send()
 
-@cl.on_message
-async def main(message: cl.Message):
-    user_query = message.content.strip()
-    if not user_query:
-        return
+def find_title(user_query: str) -> list:
+    # A standalone title can also look like an actor's name or a comparison.
+    results = client.collections['movies'].documents.search({
+        'q': user_query,
+        'query_by': 'title',
+        'num_typos': 0,
+        'prefix': False,
+        'drop_tokens_threshold': 0,
+        'per_page': 5,
+        'exclude_fields': 'embedding'
+    })
+    return [
+        hit for hit in results['hits']
+        if hit['document']['title'].casefold() == user_query.casefold()
+    ]
+
+
+async def search_movies(user_query: str):
+    hits = find_title(user_query)
+    if hits:
+        return hits, None
 
     # ------------------------------------------------------------------
     # Step 1 — Parse query into hard filters + semantic theme
@@ -904,11 +920,12 @@ async def main(message: cl.Message):
         query_vector = model.encode(semantic_query).tolist()
 
         # Build Typesense search request
-        # k:20 retrieves more candidates; flat_search_cutoff:20 forces exact ranking
-        # when the filtered set is small (e.g. only 20 Will Smith movies exist)
+        # Retrieve 20 neighbors and return the top 5 without the embedding arrays.
         search_params = {
             'collection': 'movies',
             'q': '*',
+            'per_page': 5,
+            'exclude_fields': 'embedding',
             'vector_query': f'embedding:([{",".join(map(str, query_vector))}], k:20, flat_search_cutoff: 20)'
         }
 
@@ -916,17 +933,27 @@ async def main(message: cl.Message):
         if filter_by:
             search_params['filter_by'] = filter_by
 
-        try:
-            search_requests = {'searches': [search_params]}
-            response = client.multi_search.perform(search_requests, {})
-            search_results = response['results'][0]
-            hits = search_results.get("hits", [])[:5]  # Top 5 from the broader k:20 pool
-            step.input = f"Semantic: '{semantic_query}' | filter_by: {filter_by or 'None'}"
-            step.output = f"Found {len(hits)} matching documents in Typesense."
-        except Exception as e:
-            step.output = f"Error during vector search: {e}"
-            await cl.Message(content=f"❌ Error performing search: {e}").send()
-            return
+        response = client.multi_search.perform({'searches': [search_params]}, {})
+        search_results = response['results'][0]
+        if 'error' in search_results:
+            raise RuntimeError(search_results['error'])
+        hits = search_results['hits']
+        step.input = f"Semantic: '{semantic_query}' | filter_by: {filter_by or 'None'}"
+        step.output = f"Found {len(hits)} matching documents in Typesense."
+        return hits, filter_by
+
+
+@cl.on_message
+async def main(message: cl.Message):
+    user_query = message.content.strip()
+    if not user_query:
+        return
+
+    try:
+        hits, filter_by = await search_movies(user_query)
+    except Exception:
+        await cl.Message(content="❌ Movie search failed. Please try again.").send()
+        return
 
     if not hits:
         # Provide a helpful message if filters were too restrictive
@@ -1001,7 +1028,8 @@ async def main(message: cl.Message):
 
         response_content += f"**Director:** {movie.get('director', 'Unknown')} | **Genres:** {', '.join(movie.get('genres', []))}\n"
         response_content += f"**Cast:** {', '.join(movie.get('cast', []))}\n"
-        response_content += f"**Relevance Score:** {(1 - movie['score']):.3f}\n"
+        if movie['score'] is not None:
+            response_content += f"**Relevance Score:** {(1 - movie['score']):.3f}\n"
         response_content += f"**Synopsis:** {movie['overview']}\n\n"
         response_content += f"📺 **Stream (US):** {stream_str}\n"
         response_content += f"💳 **Rent/Buy:** {rent_str}\n\n"
@@ -1010,7 +1038,11 @@ async def main(message: cl.Message):
     await cl.Message(content=response_content).send()
 ```
 
-In this UI configuration, we utilize **Chainlit's lifecycle handlers** to coordinate the application state. When a user opens the chat, `@cl.on_chat_start` runs first to render a clean HTML landing interface displaying example queries. Once the user submits a prompt, `@cl.on_message` triggers the core retrieval and enrichment pipeline: it parses the query, executes a vector search against Typesense, fetches live streaming links from the MOTN tool in parallel using a `ThreadPoolExecutor` (to prevent sequential API request bottlenecks), and sends the formatted results back. We wrap each major phase inside a `cl.Step` context manager, which automatically displays loading indicators in the chat history so the user can track what the AI is doing in real-time.
+In this UI configuration, we utilize **Chainlit's lifecycle handlers** to coordinate the application state. When a user opens the chat, `@cl.on_chat_start` runs first to render a clean HTML landing interface displaying example queries.
+
+When you enter a movie title like *The Rock*, we first check for an exact title match in Typesense. If we find one, we skip the LLM and embedding calls. Otherwise, we parse the query and run a vector search with any filters the parser extracted.
+
+For example, if you search for *action movies like Die Hard with a lone hero fighting terrorists*, we exclude *Die Hard* from the recommendations. We then fetch streaming availability from Movie of the Night in parallel using a `ThreadPoolExecutor` and send the formatted results back. We wrap each major phase inside a `cl.Step` context manager, which automatically displays loading indicators in the chat history so the user can track what the AI is doing in real-time.
 
 ## Step 9: Run the App
 
