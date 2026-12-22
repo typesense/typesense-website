@@ -108,38 +108,7 @@ What each dependency does:
 - **postgres** - PostgreSQL client for JavaScript, used here with hand-written SQL
 - **typesense** - Official Typesense client
 
-Deno has no bundler or build step, so there is no `tsconfig.json` to generate. Instead, replace the contents of `deno.json` with the tasks, imports and settings you'll use:
-
-```json
-{
-  "name": "typesense-deno-hono-full-text-search",
-  "version": "1.0.0",
-  "exports": "./src/server.ts",
-  "tasks": {
-    "dev": "deno run --allow-net --allow-env --allow-read --allow-sys --env-file=.env --watch src/server.ts",
-    "start": "deno run --allow-net --allow-env --allow-read --allow-sys --env-file=.env src/server.ts",
-    "db:migrate": "deno run --allow-net --allow-env --allow-read --allow-sys --env-file=.env src/migrate.ts",
-    "check": "deno check src/server.ts src/migrate.ts"
-  },
-  "imports": {
-    "hono": "jsr:@hono/hono@4.13.27",
-    "hono/cors": "jsr:@hono/hono@4.13.27/cors",
-    "postgres": "npm:postgres@3.4.11",
-    "typesense": "npm:typesense@3.3.0"
-  },
-  "compilerOptions": {
-    "strict": true
-  },
-  "fmt": {
-    "include": [
-      "src/"
-    ],
-    "lineWidth": 100,
-    "singleQuote": true
-  },
-  "nodeModulesDir": "auto"
-}
-```
+Deno has no bundler or build step, so there is no `tsconfig.json` to generate. Instead, replace the generated `deno.json` with the sample's [`deno.json`](https://github.com/typesense/code-samples/blob/master/typesense-deno-hono-full-text-search/deno.json).
 
 The `--env-file` flag is built into Deno, so no dotenv package is needed.
 
@@ -1103,11 +1072,11 @@ The three sync strategies complement each other:
 
 | Strategy | When | Latency | Use case |
 | --- | --- | --- | --- |
-| Real-time (async) | On each CRUD write | < 100ms | Individual creates, updates, deletes |
+| Real-time (request handler) | On each CRUD write | < 100ms | Individual creates, updates, deletes |
 | Periodic (worker) | Every 60 seconds | Up to 60s | Catch-up for any missed real-time syncs |
 | Manual (`POST /sync`) | On demand | Depends on volume | After bulk DB imports, after outages |
 
-The periodic sync is the safety net. Even if the real-time async sync fails (e.g. Typesense was briefly down), the periodic sync picks up all changed records by comparing `updated_at` against `lastSyncTime`.
+The periodic sync is the safety net. Even if the real-time sync fails (e.g. Typesense was briefly down), the periodic sync picks up changes by comparing `updated_at` for inserts and updates, and `deleted_at` for soft deletes, against `lastSyncTime`.
 
 ## Production Considerations
 

@@ -116,65 +116,7 @@ mkdir typesense-gin-full-text-search
 cd typesense-gin-full-text-search
 ```
 
-Add this to `go.mod`. It sets the module path and pins every dependency, including the indirect ones, to an exact version:
-
-```text
-module github.com/typesense/code-samples/typesense-gin-full-text-search
-
-go 1.25.0
-
-require (
-	github.com/gin-contrib/cors v1.7.6
-	github.com/gin-gonic/gin v1.11.0
-	github.com/joho/godotenv v1.5.1
-	github.com/typesense/typesense-go/v4 v4.0.0-alpha2
-	gorm.io/driver/postgres v1.6.0
-	gorm.io/gorm v1.31.1
-)
-
-require (
-	github.com/apapsch/go-jsonmerge/v2 v2.0.0 // indirect
-	github.com/bytedance/gopkg v0.1.3 // indirect
-	github.com/bytedance/sonic v1.15.0 // indirect
-	github.com/bytedance/sonic/loader v0.5.0 // indirect
-	github.com/cloudwego/base64x v0.1.6 // indirect
-	github.com/gabriel-vasile/mimetype v1.4.13 // indirect
-	github.com/gin-contrib/sse v1.1.0 // indirect
-	github.com/go-playground/locales v0.14.1 // indirect
-	github.com/go-playground/universal-translator v0.18.1 // indirect
-	github.com/go-playground/validator/v10 v10.30.1 // indirect
-	github.com/goccy/go-json v0.10.5 // indirect
-	github.com/goccy/go-yaml v1.19.2 // indirect
-	github.com/google/uuid v1.6.0 // indirect
-	github.com/jackc/pgpassfile v1.0.0 // indirect
-	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
-	github.com/jackc/pgx/v5 v5.8.0 // indirect
-	github.com/jackc/puddle/v2 v2.2.2 // indirect
-	github.com/jinzhu/inflection v1.0.0 // indirect
-	github.com/jinzhu/now v1.1.5 // indirect
-	github.com/json-iterator/go v1.1.12 // indirect
-	github.com/klauspost/cpuid/v2 v2.3.0 // indirect
-	github.com/leodido/go-urn v1.4.0 // indirect
-	github.com/mattn/go-isatty v0.0.20 // indirect
-	github.com/modern-go/concurrent v0.0.0-20180306012644-bacd9c7ef1dd // indirect
-	github.com/modern-go/reflect2 v1.0.2 // indirect
-	github.com/oapi-codegen/runtime v1.1.1 // indirect
-	github.com/pelletier/go-toml/v2 v2.2.4 // indirect
-	github.com/quic-go/qpack v0.6.0 // indirect
-	github.com/quic-go/quic-go v0.59.0 // indirect
-	github.com/sony/gobreaker v1.0.0 // indirect
-	github.com/twitchyliquid64/golang-asm v0.15.1 // indirect
-	github.com/ugorji/go/codec v1.3.1 // indirect
-	go.uber.org/mock v0.6.0 // indirect
-	golang.org/x/arch v0.24.0 // indirect
-	golang.org/x/crypto v0.48.0 // indirect
-	golang.org/x/net v0.50.0 // indirect
-	golang.org/x/sync v0.19.0 // indirect
-	golang.org/x/sys v0.41.0 // indirect
-	golang.org/x/text v0.34.0 // indirect
-	google.golang.org/protobuf v1.36.11 // indirect
-)
-```
+Copy the sample's [`go.mod`](https://github.com/typesense/code-samples/blob/master/typesense-gin-full-text-search/go.mod) into the project root. It sets the module path and pins every dependency, including the indirect ones, to an exact version.
 
 What each dependency does:
 
@@ -400,7 +342,7 @@ Key design choices:
 
 ## Step 8: Set up the database layer with pagination
 
-Add this to `store/store.go`. The critical design here is **paginated queries** - the sync never loads the entire table into memory:
+Add this to `store/store.go`. The critical design here is **paginated queries** - we never load the entire table into memory:
 
 ```go
 package store
@@ -409,7 +351,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"strings"
 	"time"
 
 	"github.com/typesense/code-samples/typesense-gin-full-text-search/models"
@@ -454,17 +395,6 @@ func GetBookByID(ctx context.Context, id uint) (*models.Book, error) {
 	return &book, nil
 }
 
-// GetBooksByUpdatedAt fetches books updated after a given time
-// WARNING: This loads all matching books into memory. For large result sets, use GetBooksByUpdatedAtPaginated.
-func GetBooksByUpdatedAt(ctx context.Context, since time.Time) ([]models.Book, error) {
-	var books []models.Book
-	err := DB.WithContext(ctx).
-		Where("updated_at > ?", since).
-		Order("updated_at ASC").
-		Find(&books).Error
-	return books, err
-}
-
 // GetBooksByUpdatedAtPaginated fetches books updated after a given time in pages
 func GetBooksByUpdatedAtPaginated(ctx context.Context, since time.Time, page int, pageSize int) ([]models.Book, error) {
 	var books []models.Book
@@ -486,14 +416,6 @@ func GetUpdatedBooksCount(ctx context.Context, since time.Time) (int64, error) {
 		Where("updated_at > ?", since).
 		Count(&count).Error
 	return count, err
-}
-
-// GetAllBooks fetches all books
-// WARNING: This loads all books into memory at once. For large datasets, use GetAllBooksPaginated instead.
-func GetAllBooks(ctx context.Context) ([]models.Book, error) {
-	var books []models.Book
-	err := DB.WithContext(ctx).Find(&books).Error
-	return books, err
 }
 
 // GetAllBooksPaginated fetches books in pages for memory-efficient processing
@@ -531,8 +453,7 @@ func GetDeletedBooks(ctx context.Context, since time.Time) ([]models.Book, error
 	var books []models.Book
 	err := DB.WithContext(ctx).
 		Unscoped().
-		Where("deleted_at IS NOT NULL").
-		Where("updated_at > ?", since).
+		Where("deleted_at > ?", since).
 		Find(&books).Error
 	return books, err
 }
@@ -546,55 +467,9 @@ func SaveBook(ctx context.Context, book *models.Book) error {
 func DeleteBook(ctx context.Context, id uint) error {
 	return DB.WithContext(ctx).Delete(&models.Book{}, id).Error
 }
-
-// BulkSaveBooks inserts or updates multiple books using gORM's Create with bulk insert
-func BulkSaveBooks(ctx context.Context, books []models.Book) error {
-	tx := DB.WithContext(ctx).Begin()
-	defer tx.Rollback()
-
-	if err := tx.Create(books).Error; err != nil {
-		return err
-	}
-
-	return tx.Commit().Error
-}
-
-// BulkUpsertBooks performs PostgreSQL-specific upsert (ON CONFLICT)
-func BulkUpsertBooks(ctx context.Context, books []models.Book) error {
-	if len(books) == 0 {
-		return nil
-	}
-
-	tableName := "books"
-
-	values := make([]string, 0, len(books))
-	args := make([]any, 0, len(books)*7)
-
-	for _, book := range books {
-		values = append(values, "(?, ?, ?, ?, ?, ?, ?)")
-		args = append(args, book.ID, book.Title, book.Authors, book.PublicationYear, book.AverageRating, book.ImageUrl, book.RatingsCount)
-	}
-
-	query := fmt.Sprintf(`
-		INSERT INTO %s (id, title, authors, publication_year, average_rating, image_url, ratings_count)
-		VALUES %s
-		ON CONFLICT (id) DO UPDATE SET
-			title = EXCLUDED.title,
-			authors = EXCLUDED.authors,
-			publication_year = EXCLUDED.publication_year,
-			average_rating = EXCLUDED.average_rating,
-			image_url = EXCLUDED.image_url,
-			ratings_count = EXCLUDED.ratings_count,
-			updated_at = NOW()
-	`, tableName, strings.Join(values, ","))
-
-	return DB.WithContext(ctx).Exec(query, args...).Error
-}
 ```
 
 The `Order("id ASC")` in `GetAllBooksPaginated` is essential. Without a consistent sort order, the database can return rows in a different order between queries, causing records to be silently skipped or duplicated across pages.
-
-The file also has a few helpers that the rest of this project doesn't call: `GetBooksByUpdatedAt` and `GetAllBooks` load every matching row at once (their comments point to the paginated versions), and `BulkSaveBooks` and `BulkUpsertBooks` write many books in a single transaction or statement.
 
 ## Step 9: Set up automatic collection creation
 
@@ -674,14 +549,13 @@ This file implements two sync patterns that work together:
 
 **Paginated full sync** - When syncing for the first time, or after a long outage, there may be thousands or millions of records to index. Loading them all into memory at once would cause out-of-memory crashes on large datasets. Instead, the first run calls `SyncBooksToTypesense` with a zero `lastSyncTime` (which matches every row), and it fetches 1,000 rows at a time from PostgreSQL, converts them to Typesense documents, sends that batch to Typesense, then moves to the next page. Memory usage stays flat at roughly one page of data regardless of how large the table grows.
 
-**Incremental sync** - On every subsequent run, `SyncBooksToTypesense` only fetches records whose `updated_at` timestamp is newer than `lastSyncTime` - the timestamp of the last successful sync. This avoids re-indexing the entire dataset on every tick. For a table with 1 million books where only 50 changed in the last 60 seconds, only those 50 are fetched and sent to Typesense. The `lastSyncTime` is updated to `time.Now()` at the end of each successful run, so the next run picks up from exactly where this one left off.
+**Incremental sync** - On every subsequent run, `SyncBooksToTypesense` only fetches records whose `updated_at` timestamp is newer than `lastSyncTime` - the timestamp of the last successful sync. This avoids re-indexing the entire dataset on every tick. For a table with 1 million books where only 50 changed in the last 60 seconds, only those 50 are fetched and sent to Typesense. After a successful run, we set `lastSyncTime` to the time the run started, so the next run picks up changes made during the sync.
 
 ```go
 package search
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"log"
 	"strings"
@@ -712,87 +586,9 @@ func DefaultSyncConfig() *SyncConfig {
 	}
 }
 
-// SyncAllBooksToTypesense performs a full sync of all books from database to Typesense
-func SyncAllBooksToTypesense(ctx context.Context) error {
-	log.Printf("Starting full sync of all books to Typesense...")
-
-	cfg := DefaultSyncConfig()
-
-	totalCount, err := store.GetTotalBooksCount(ctx)
-	if err != nil {
-		return fmt.Errorf("failed to get total books count: %w", err)
-	}
-
-	if totalCount == 0 {
-		log.Println("No books found in database")
-		return nil
-	}
-
-	log.Printf("Total books to sync: %d (processing in batches of %d)", totalCount, cfg.PageSize)
-
-	totalPages := int((totalCount + int64(cfg.PageSize) - 1) / int64(cfg.PageSize))
-	log.Printf("Will process %d pages", totalPages)
-
-	totalSuccess := 0
-	totalFailure := 0
-
-	for page := 1; page <= totalPages; page++ {
-		log.Printf("Processing page %d/%d...", page, totalPages)
-
-		books, err := store.GetAllBooksPaginated(ctx, page, cfg.PageSize)
-		if err != nil {
-			return fmt.Errorf("failed to fetch books page %d: %w", page, err)
-		}
-
-		if len(books) == 0 {
-			log.Printf("Page %d returned no books, stopping", page)
-			break
-		}
-
-		log.Printf("Fetched %d books from page %d", len(books), page)
-
-		documents := make([]any, 0, len(books))
-		for _, book := range books {
-			documents = append(documents, BookToDocument(book))
-		}
-
-		upsertAction := api.IndexAction("upsert")
-		importParams := &api.ImportDocumentsParams{
-			BatchSize: pointer.Int(cfg.BatchSize),
-			Action:    &upsertAction,
-		}
-
-		results, err := Client.Collection(config.BookCollection).Documents().Import(ctx, documents, importParams)
-		if err != nil {
-			return fmt.Errorf("bulk import to Typesense failed on page %d: %w", page, err)
-		}
-
-		pageSuccess, pageFailure := 0, 0
-		for _, result := range results {
-			if result.Success {
-				pageSuccess++
-			} else {
-				pageFailure++
-				if totalFailure+pageFailure <= 5 {
-					log.Printf("Sync error for document %s: %s", result.Id, result.Error)
-				}
-			}
-		}
-
-		totalSuccess += pageSuccess
-		totalFailure += pageFailure
-
-		log.Printf("Page %d/%d completed: %d succeeded, %d failed (Total so far: %d succeeded, %d failed)",
-			page, totalPages, pageSuccess, pageFailure, totalSuccess, totalFailure)
-	}
-
-	log.Printf("Full sync completed: %d documents upserted, %d failed out of %d total",
-		totalSuccess, totalFailure, totalCount)
-	return nil
-}
-
 // SyncBooksToTypesense incrementally syncs books modified since lastSyncTime
 func SyncBooksToTypesense(ctx context.Context, lastSyncTime time.Time) (time.Time, error) {
+	newSyncTime := time.Now()
 	log.Printf("Starting incremental sync from database to Typesense since %s", lastSyncTime.Format(time.RFC3339))
 
 	cfg := DefaultSyncConfig()
@@ -804,7 +600,7 @@ func SyncBooksToTypesense(ctx context.Context, lastSyncTime time.Time) (time.Tim
 
 	if updatedCount == 0 {
 		log.Println("No changes to sync")
-		return time.Now(), nil
+		return newSyncTime, nil
 	}
 
 	log.Printf("Found %d books to sync (processing in batches of %d)", updatedCount, cfg.PageSize)
@@ -868,8 +664,9 @@ func SyncBooksToTypesense(ctx context.Context, lastSyncTime time.Time) (time.Tim
 	log.Printf("Incremental sync completed: %d documents upserted, %d failed out of %d total",
 		totalSuccess, totalFailure, updatedCount)
 
-	newSyncTime := time.Now()
-	log.Printf("Last sync time updated to: %s", newSyncTime.Format(time.RFC3339))
+	if totalFailure > 0 {
+		return lastSyncTime, fmt.Errorf("%d documents failed to import", totalFailure)
+	}
 
 	return newSyncTime, nil
 }
@@ -912,25 +709,6 @@ func BookToDocument(book models.Book) map[string]any {
 		"image_url":        book.ImageUrl,
 		"ratings_count":    book.RatingsCount,
 	}
-}
-
-// DocumentToBook converts a Typesense document map to a Book model
-func DocumentToBook(doc map[string]any) (*models.Book, error) {
-	jsonBytes, err := json.Marshal(doc)
-	if err != nil {
-		return nil, err
-	}
-
-	var book models.Book
-	if err := json.Unmarshal(jsonBytes, &book); err != nil {
-		return nil, err
-	}
-
-	if idFloat, ok := doc["id"].(float64); ok {
-		book.ID = uint(idFloat)
-	}
-
-	return &book, nil
 }
 
 // SyncSingleBookToTypesense upserts a single book in Typesense (for real-time sync)
@@ -998,10 +776,9 @@ func IsSyncWorkerRunning() bool {
 ```
 
 - The `upsert` action makes sync idempotent - running it twice on the same data produces the same result with no duplicates.
-- Batching operates at two levels: `PageSize` is how many rows are fetched per PostgreSQL query, `BatchSize` is how many documents are sent per Typesense API call.
+- Batching operates at two levels: `PageSize` is how many rows are fetched per PostgreSQL query, `BatchSize` is how many documents Typesense processes at a time during import.
 - `SyncState` uses a `sync.RWMutex` because `lastSyncTime` is read and written from both the background worker goroutine and the `/sync` HTTP endpoint - the mutex prevents race conditions between them.
-- `BookToDocument` builds the Typesense document for a book, and every sync path uses it. `DocumentToBook` converts a document back into a `Book`, though nothing in this project calls it.
-- `SyncAllBooksToTypesense` is a full sync that pages through every row with `GetAllBooksPaginated`. Nothing in this project calls it either, because the worker's first `SyncBooksToTypesense` run with a zero `lastSyncTime` already syncs every row. You can call it when you want to rebuild the index from scratch.
+- `BookToDocument` builds the Typesense document for a book, and every sync path uses it.
 
 ## Step 11: Add the background sync worker
 
@@ -1074,16 +851,18 @@ func StartSyncWorker(ctx context.Context, cfg *SyncConfig) {
 		case <-ticker.C:
 			log.Printf("Running periodic sync...")
 			lastSyncTime := GetLastSyncTime()
-			if newSyncTime, err := SyncBooksToTypesense(workerCtx, lastSyncTime); err != nil {
+			newSyncTime, err := SyncBooksToTypesense(workerCtx, lastSyncTime)
+			if err != nil {
 				log.Printf("Periodic sync failed: %v", err)
-			} else {
-				SetLastSyncTime(newSyncTime)
+				continue
 			}
 			if cfg.EnableSoftDelete {
 				if err := handleSoftDeletes(workerCtx, lastSyncTime); err != nil {
 					log.Printf("Soft delete sync failed: %v", err)
+					continue
 				}
 			}
+			SetLastSyncTime(newSyncTime)
 		case <-workerCtx.Done():
 			log.Println("Sync worker stopped")
 			SetSyncWorkerRunning(false)
@@ -1120,7 +899,6 @@ func handleSoftDeletes(ctx context.Context, lastSyncTime time.Time) error {
 		return err
 	}
 
-	SetLastSyncTime(time.Now())
 	return nil
 }
 
@@ -1129,7 +907,6 @@ func SyncBookOnUpdate(ctx context.Context, book *models.Book) error {
 	if err := SyncSingleBookToTypesense(ctx, *book); err != nil {
 		return err
 	}
-	SetLastSyncTime(time.Now())
 	return nil
 }
 
@@ -1138,7 +915,6 @@ func SyncBookDeletionOnDelete(ctx context.Context, bookID uint) error {
 	if err := SyncSingleBookDeletionToTypesense(ctx, bookID); err != nil {
 		return err
 	}
-	SetLastSyncTime(time.Now())
 	return nil
 }
 ```
@@ -1717,7 +1493,7 @@ The three sync strategies complement each other:
 | Periodic (worker) | Every 60 seconds | Up to 60s | Catch-up for any missed real-time syncs |
 | Manual (`POST /sync`) | On demand | Depends on volume | After bulk DB imports, after outages |
 
-The periodic sync is the safety net. Even if the real-time async goroutine fails (e.g. Typesense was briefly down), the periodic sync picks up all changed records by comparing `updated_at` against `lastSyncTime`.
+The periodic sync is the safety net. Even if the real-time async goroutine fails (e.g. Typesense was briefly down), the periodic sync picks up changes by comparing `updated_at` for inserts and updates, and `deleted_at` for soft deletes, against `lastSyncTime`.
 
 ## Production Considerations
 

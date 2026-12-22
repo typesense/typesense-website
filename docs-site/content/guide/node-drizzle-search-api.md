@@ -107,24 +107,7 @@ npm install express@5.3.0 drizzle-orm@0.45.4 pg@8.23.1 typesense@3.3.0 dotenv@17
 npm install -D typescript@6.0.3 drizzle-kit@0.31.11 @types/node@25.9.13 @types/express@5.0.6 @types/cors@2.8.19 @types/node-cron@3.0.11 @types/pg@8.23.1 ts-node-dev@2.0.0
 ```
 
-Create a `tsconfig.json` file in the project root:
-
-```json
-{
-  "compilerOptions": {
-    "target": "ES2022",
-    "module": "Node16",
-    "moduleResolution": "Node16",
-    "esModuleInterop": true,
-    "strict": true,
-    "skipLibCheck": true,
-    "forceConsistentCasingInFileNames": true,
-    "outDir": "./dist",
-    "rootDir": "./src"
-  },
-  "include": ["src/**/*"]
-}
-```
+Copy the sample's [`tsconfig.json`](https://github.com/typesense/code-samples/blob/master/typesense-node-drizzle-full-text-search/tsconfig.json) into the project root.
 
 Then add a `dev` script to the `scripts` section of `package.json`. We'll use it to start the server later on:
 
@@ -356,7 +339,7 @@ import { db } from '../config/database';
 import { books, type Book } from '../db/schema';
 import { typesenseClient } from './client';
 import { BOOKS_COLLECTION_NAME } from './collections';
-import { eq, gt, isNull, and, isNotNull, desc } from 'drizzle-orm';
+import { eq, gt, isNull, and, desc } from 'drizzle-orm';
 
 export let lastSyncTime: Date = new Date(0);
 
@@ -478,8 +461,7 @@ export async function runIncrementalSync() {
         .from(books)
         .where(
           and(
-            gt(books.updatedAt, lastSyncTime),
-            isNotNull(books.deletedAt),
+            gt(books.deletedAt, lastSyncTime),
             gt(books.id, lastDeleteId)
           )
         )
@@ -898,11 +880,11 @@ The three sync strategies complement each other:
 
 | Strategy | When | Latency | Use case |
 | --- | --- | --- | --- |
-| Real-time (async) | On each CRUD write | < 100ms | Individual creates, updates, deletes |
+| Real-time (request handler) | On each CRUD write | < 100ms | Individual creates, updates, deletes |
 | Periodic (worker) | Every 60 seconds | Up to 60s | Catch-up for any missed real-time syncs |
 | Manual (`POST /sync`) | On demand | Depends on volume | After bulk DB imports, after outages |
 
-The periodic sync is the safety net. Even if the real-time async sync fails (e.g. Typesense was briefly down), the periodic sync picks up all changed records by comparing `updated_at` against `lastSyncTime`.
+The periodic sync is the safety net. Even if the real-time sync fails (e.g. Typesense was briefly down), the periodic sync picks up changes by comparing `updated_at` for inserts and updates, and `deleted_at` for soft deletes, against `lastSyncTime`.
 
 ## Production Considerations
 

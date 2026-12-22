@@ -135,24 +135,7 @@ Prisma 7.10 writes its CLI configuration to `prisma7.config.ts`. Rename it to `p
 mv prisma7.config.ts prisma.config.ts
 ```
 
-Create a `tsconfig.json` file in the project root:
-
-```json
-{
-  "compilerOptions": {
-    "target": "es2022",
-    "module": "commonjs",
-    "rootDir": "./src",
-    "outDir": "./dist",
-    "esModuleInterop": true,
-    "forceConsistentCasingInFileNames": true,
-    "strict": true,
-    "skipLibCheck": true,
-    "resolveJsonModule": true
-  },
-  "include": ["src/**/*"]
-}
-```
+Copy the sample's [`tsconfig.json`](https://github.com/typesense/code-samples/blob/master/typesense-node-prisma-full-text-search/tsconfig.json) into the project root.
 
 Then add a `dev` script to the `scripts` section of `package.json`. We'll use it to start the server later on:
 
@@ -972,11 +955,11 @@ The three sync strategies complement each other:
 
 | Strategy | When | Latency | Use case |
 | --- | --- | --- | --- |
-| Real-time (async) | On each CRUD write | < 100ms | Individual creates, updates, deletes |
+| Real-time (request handler) | On each CRUD write | < 100ms | Individual creates, updates, deletes |
 | Periodic (worker) | Every 60 seconds | Up to 60s | Catch-up for any missed real-time syncs |
 | Manual (`POST /sync`) | On demand | Depends on volume | After bulk DB imports, after outages |
 
-The periodic sync is the safety net. Even if the real-time async sync fails (e.g. Typesense was briefly down), the periodic sync picks up all changed records by comparing `updated_at` against `lastSyncTime`.
+The periodic sync is the safety net. Even if the real-time sync fails (e.g. Typesense was briefly down), the periodic sync picks up changes by comparing `updated_at` for inserts and updates, and `deleted_at` for soft deletes, against `lastSyncTime`.
 
 ## Production Considerations
 

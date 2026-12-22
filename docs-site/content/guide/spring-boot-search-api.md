@@ -110,137 +110,7 @@ You can also set up a managed Typesense cluster on [Typesense Cloud](https://clo
 
 ## Step 2: Initialize your Spring Boot project
 
-You can bootstrap a new project using [Spring Initializr](https://start.spring.io/) with these dependencies: **Spring Web**, **Spring Data JPA**, **PostgreSQL Driver**, and **Lombok**, then replace the generated `pom.xml` with the one below, which also adds the `typesense-java` and `dotenv-java` dependencies that Initializr doesn't list. Or create the `pom.xml` manually:
-
-```xml
-<?xml version="1.0" encoding="UTF-8"?>
-<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-	xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
-	<modelVersion>4.0.0</modelVersion>
-	<parent>
-		<groupId>org.springframework.boot</groupId>
-		<artifactId>spring-boot-starter-parent</artifactId>
-		<version>4.0.5</version>
-		<relativePath/> <!-- lookup parent from repository -->
-	</parent>
-	<groupId>org.typesense</groupId>
-	<artifactId>full-text-search</artifactId>
-	<version>0.0.1-SNAPSHOT</version>
-	<name/>
-	<description/>
-	<url/>
-	<licenses>
-		<license/>
-	</licenses>
-	<developers>
-		<developer/>
-	</developers>
-	<scm>
-		<connection/>
-		<developerConnection/>
-		<tag/>
-		<url/>
-	</scm>
-	<properties>
-		<java.version>17</java.version>
-	</properties>
-	<dependencies>
-		<dependency>
-			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-starter-data-jpa</artifactId>
-		</dependency>
-		<dependency>
-			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-starter-webmvc</artifactId>
-		</dependency>
-
-		<dependency>
-			<groupId>org.typesense</groupId>
-			<artifactId>typesense-java</artifactId>
-			<version>1.3.0</version>
-		</dependency>
-		<dependency>
-			<groupId>org.postgresql</groupId>
-			<artifactId>postgresql</artifactId>
-			<scope>runtime</scope>
-		</dependency>
-		<dependency>
-			<groupId>org.projectlombok</groupId>
-			<artifactId>lombok</artifactId>
-			<optional>true</optional>
-		</dependency>
-		<dependency>
-			<groupId>com.h2database</groupId>
-			<artifactId>h2</artifactId>
-			<scope>test</scope>
-		</dependency>
-		<dependency>
-			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-starter-test</artifactId>
-			<scope>test</scope>
-		</dependency>
-		<dependency>
-			<groupId>io.github.cdimascio</groupId>
-			<artifactId>dotenv-java</artifactId>
-			<version>3.0.0</version>
-		</dependency>
-	</dependencies>
-
-	<build>
-		<plugins>
-			<plugin>
-				<groupId>org.springframework.boot</groupId>
-				<artifactId>spring-boot-maven-plugin</artifactId>
-				<configuration>
-					<excludes>
-						<exclude>
-							<groupId>org.projectlombok</groupId>
-							<artifactId>lombok</artifactId>
-						</exclude>
-					</excludes>
-				</configuration>
-			</plugin>
-			<plugin>
-				<groupId>org.apache.maven.plugins</groupId>
-				<artifactId>maven-compiler-plugin</artifactId>
-				<executions>
-					<execution>
-						<id>default-compile</id>
-						<phase>compile</phase>
-						<goals>
-							<goal>compile</goal>
-						</goals>
-						<configuration>
-							<annotationProcessorPaths>
-								<path>
-									<groupId>org.projectlombok</groupId>
-									<artifactId>lombok</artifactId>
-								</path>
-							</annotationProcessorPaths>
-						</configuration>
-					</execution>
-					<execution>
-						<id>default-testCompile</id>
-						<phase>test-compile</phase>
-						<goals>
-							<goal>testCompile</goal>
-						</goals>
-						<configuration>
-							<annotationProcessorPaths>
-								<path>
-									<groupId>org.projectlombok</groupId>
-									<artifactId>lombok</artifactId>
-								</path>
-							</annotationProcessorPaths>
-						</configuration>
-					</execution>
-				</executions>
-			</plugin>
-		</plugins>
-	</build>
-
-</project>
-```
+You can bootstrap a new project using [Spring Initializr](https://start.spring.io/) with these dependencies: **Spring Web**, **Spring Data JPA**, **PostgreSQL Driver**, and **Lombok**, then replace the generated `pom.xml` with the sample's [`pom.xml`](https://github.com/typesense/code-samples/blob/master/typesense-springboot-full-text-search/pom.xml), which also adds the `typesense-java` and `dotenv-java` dependencies that Initializr doesn't list.
 
 What each dependency does:
 
@@ -521,7 +391,7 @@ public interface BookRepository extends JpaRepository<Book, Long> {
     @Query("SELECT MAX(b.updatedAt) FROM Book b")
     Optional<Instant> findLatestUpdatedAt();
 
-    @Query(value = "SELECT * FROM books WHERE deleted_at IS NOT NULL AND updated_at > :since",
+    @Query(value = "SELECT * FROM books WHERE deleted_at > :since",
             nativeQuery = true)
     List<Book> findDeletedBooksSince(@Param("since") Instant since);
 }
@@ -748,10 +618,11 @@ public class TypesenseService {
     public Instant syncBooksToTypesense(Instant since) throws Exception {
         log.info("Starting incremental sync since {}", since);
 
+        Instant newSyncTime = Instant.now();
         long updatedCount = bookService.countUpdatedSince(since);
         if (updatedCount == 0) {
             log.info("No changes to sync");
-            return Instant.now();
+            return newSyncTime;
         }
 
         int totalPages = (int) Math.ceil((double) updatedCount / pageSize);
@@ -778,9 +649,11 @@ public class TypesenseService {
             log.info("Page {}/{}: {} succeeded, {} failed", page, totalPages, counts[0], counts[1]);
         }
 
-        Instant newSyncTime = Instant.now();
         log.info("Incremental sync completed: {} upserted, {} failed out of {} total",
                 totalSuccess, totalFailure, updatedCount);
+        if (totalFailure > 0) {
+            throw new IllegalStateException(totalFailure + " documents failed to import");
+        }
         return newSyncTime;
     }
 
@@ -811,7 +684,6 @@ public class TypesenseService {
     public void syncBookAsync(Book book) {
         try {
             client.collections(collectionName).documents().upsert(bookToDocument(book));
-            setLastSyncTime(Instant.now());
             log.info("Synced book to Typesense: id={}, title={}", book.getId(), book.getTitle());
         } catch (Exception e) {
             log.error("Async Typesense sync failed for book {}: {}", book.getId(), e.getMessage());
@@ -823,7 +695,6 @@ public class TypesenseService {
         try {
             String documentId = "book_" + bookId;
             client.collections(collectionName).documents(documentId).delete();
-            setLastSyncTime(Instant.now());
             log.info("Deleted book from Typesense: id={}", bookId);
         } catch (Exception e) {
             log.error("Async Typesense deletion failed for book {}: {}", bookId, e.getMessage());
@@ -1008,15 +879,10 @@ public class TypesenseSyncScheduler {
 
         try {
             Instant newSyncTime = typesenseService.syncBooksToTypesense(lastSyncTime);
+            typesenseService.syncSoftDeletesToTypesense(lastSyncTime);
             typesenseService.setLastSyncTime(newSyncTime);
         } catch (Exception e) {
             log.error("Periodic sync failed: {}", e.getMessage());
-        }
-
-        try {
-            typesenseService.syncSoftDeletesToTypesense(lastSyncTime);
-        } catch (Exception e) {
-            log.error("Soft delete sync failed: {}", e.getMessage());
         }
     }
 }
@@ -1248,100 +1114,11 @@ public class SyncController {
 
 The Typesense API key never appears in the response, it stays safely on the server.
 
-Add a `/ping` health check endpoint to `controller/HealthController.java`:
-
-```java
-package org.typesense.full_text_search.controller;
-
-import java.util.Map;
-
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RestController;
-
-@RestController
-public class HealthController {
-
-    @GetMapping("/ping")
-    public ResponseEntity<Map<String, String>> ping() {
-        return ResponseEntity.ok(Map.of("message", "pong"));
-    }
-}
-```
+For the `/ping` health check, copy [`HealthController.java`](https://github.com/typesense/code-samples/blob/master/typesense-springboot-full-text-search/src/main/java/org/typesense/full_text_search/controller/HealthController.java) into `controller/`.
 
 ## Step 14: Wire everything together
 
-Add this to `config/DatabaseInitializer.java`. It runs before Spring starts, so it can't use `application.properties` and reads the database settings from the system properties that `main()` loads from `.env` instead:
-
-```java
-package org.typesense.full_text_search.config;
-
-import java.sql.Connection;
-import java.sql.DriverManager;
-import java.sql.ResultSet;
-import java.sql.Statement;
-
-public class DatabaseInitializer {
-
-    private DatabaseInitializer() {
-    }
-
-    public static void ensureDatabaseExists() {
-        String host = getSetting("DB_HOST");
-        String port = getSetting("DB_PORT");
-        String dbName = getSetting("DB_NAME");
-        String username = getSetting("DB_USER");
-        String password = getSetting("DB_PASSWORD");
-
-        if (host == null || port == null || dbName == null) return;
-
-        String baseUrl = "jdbc:postgresql://" + host + ":" + port + "/postgres";
-
-        try (Connection conn = DriverManager.getConnection(baseUrl, username, password);
-             Statement stmt = conn.createStatement()) {
-
-            ResultSet rs = stmt.executeQuery(
-                    "SELECT 1 FROM pg_database WHERE datname = '" + dbName + "'");
-
-            if (!rs.next()) {
-                stmt.execute("CREATE DATABASE " + dbName);
-                System.out.println("Database '" + dbName + "' created successfully");
-            }
-        } catch (Exception e) {
-            System.err.println("Failed to create database '" + dbName + "': " + e.getMessage());
-        }
-    }
-
-    // .env values are loaded as system properties; fall back to real environment variables
-    private static String getSetting(String key) {
-        String value = System.getProperty(key);
-        return value != null ? value : System.getenv(key);
-    }
-}
-```
-
-Add this to `config/WebConfig.java` to allow cross-origin requests from your frontend:
-
-```java
-package org.typesense.full_text_search.config;
-
-import org.springframework.context.annotation.Configuration;
-import org.springframework.web.servlet.config.annotation.CorsRegistry;
-import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
-
-@Configuration
-public class WebConfig implements WebMvcConfigurer {
-
-    @Override
-    public void addCorsMappings(CorsRegistry registry) {
-        registry.addMapping("/**")
-                .allowedOrigins("*")
-                .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
-                .allowedHeaders("Origin", "Content-Type", "Accept", "Authorization")
-                .exposedHeaders("Content-Length");
-    }
-}
-```
+Copy [`DatabaseInitializer.java`](https://github.com/typesense/code-samples/blob/master/typesense-springboot-full-text-search/src/main/java/org/typesense/full_text_search/config/DatabaseInitializer.java) and [`WebConfig.java`](https://github.com/typesense/code-samples/blob/master/typesense-springboot-full-text-search/src/main/java/org/typesense/full_text_search/config/WebConfig.java) into `config/`. The first creates the database if needed, and the second allows cross-origin requests from your frontend.
 
 Then add this to `FullTextSearchApplication.java`:
 
@@ -1383,7 +1160,7 @@ public class FullTextSearchApplication {
 ./mvnw spring-boot:run
 ```
 
-If you created the `pom.xml` by hand instead of using Spring Initializr, the project has no Maven wrapper, so run `mvn spring-boot:run` instead.
+If your project has no Maven wrapper, run `mvn spring-boot:run` instead.
 
 Expected startup output:
 
@@ -1485,7 +1262,7 @@ The three sync strategies complement each other:
 | Periodic (`@Scheduled`) | Every 60 seconds | Up to 60s | Catch-up for any missed real-time syncs |
 | Manual (`POST /sync`) | On demand | Depends on volume | After bulk DB imports, after outages |
 
-The periodic sync is the safety net. Even if the real-time async call fails (e.g. Network Issues), the periodic sync picks up all changed records by comparing `updated_at` against `lastSyncTime`.
+The periodic sync is the safety net. Even if the real-time async call fails (e.g. Network Issues), the periodic sync picks up changes by comparing `updated_at` for inserts and updates, and `deleted_at` for soft deletes, against `lastSyncTime`.
 
 ## Production Considerations
 
