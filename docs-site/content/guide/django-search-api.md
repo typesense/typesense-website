@@ -69,7 +69,7 @@ Before writing code, let's understand how the pieces fit together:
 
 Please ensure you have the following installed:
 
-- Python 3.11+
+- Python 3.11+ (3.14 recommended)
 - [Docker](https://docs.docker.com/get-docker/) (for running Typesense and PostgreSQL)
 - Basic knowledge of Python and Django
 
@@ -118,11 +118,10 @@ python -m venv .venv
 source .venv/bin/activate
 ```
 
-Create `requirements.txt` in the project root. Django 6.1 needs Python 3.12 or later, so on Python 3.11 we'll install Django 5.2 LTS instead:
+Create `requirements.txt` in the project root:
 
 ```text
-django==5.2.20 ; python_full_version < '3.12'
-django==6.1.4 ; python_full_version >= '3.12'
+django==5.2.20
 apscheduler==3.11.3
 psycopg2-binary==2.9.13
 python-dotenv==1.2.4
@@ -820,7 +819,7 @@ python manage.py runserver 8000
 Expected startup output:
 
 ```plaintext
-Starting WSGI development server at http://127.0.0.1:8000/
+Starting development server at http://127.0.0.1:8000/
 Quit the server with CONTROL-C.
 Initializing Typesense...
 Creating collection books...
