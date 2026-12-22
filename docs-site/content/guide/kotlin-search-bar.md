@@ -838,7 +838,7 @@ class BookAdapter : ListAdapter<Book, BookAdapter.BookViewHolder>(BookDiffCallba
             binding.authorsTextView.text = book.authors.joinToString(", ") { it.trim() }
             binding.yearTextView.text = book.publicationYear?.toString() ?: ""
 
-            val rating = book.averageRating ?: 0.0
+            val rating = book.averageRating?.takeIf { it.isFinite() }?.coerceIn(0.0, 5.0) ?: 0.0
             binding.starsTextView.text = "★".repeat(Math.round(rating).toInt())
             binding.ratingTextView.text = String.format(
                 Locale.US, "%.1f (%,d ratings)", rating, book.ratingsCount ?: 0

@@ -346,7 +346,8 @@ struct BookCardView: View {
     }
 
     private var rating: Double {
-        book.averageRating ?? 0
+        guard let value = book.averageRating, value.isFinite else { return 0 }
+        return min(5, max(0, value))
     }
 
     private var ratingsCount: String {
