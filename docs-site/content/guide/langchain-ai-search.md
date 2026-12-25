@@ -581,24 +581,17 @@ def parse_query(user_query: str) -> dict:
         pydantic_parser = PydanticOutputParser(pydantic_object=MovieSearchQuery)
 
         prompt = ChatPromptTemplate.from_messages([
-            ("system", "You are a movie search query parser. Extract hard filters and semantic search themes.
-"
-                       "Your output must conform to the JSON schema instructions below:
-"
-                       "{format_instructions}
-"
-                       "Do not include actor names, director names, or genres in the semantic query.
-"
-                       "If the user asks for movies 'like' or 'similar to' a specific movie, add that movie to exclude_titles.
-"
-                       "Do not infer or guess values; only extract what is explicitly mentioned.
-"
+            ("system", "You are a movie search query parser. Extract hard filters and semantic search themes.\n"
+                       "Your output must conform to the JSON schema instructions below:\n"
+                       "{format_instructions}\n"
+                       "Do not include actor names, director names, or genres in the semantic query.\n"
+                       "If the user asks for movies 'like' or 'similar to' a specific movie, add that movie to exclude_titles.\n"
+                       "Do not infer or guess values; only extract what is explicitly mentioned.\n"
                        "IMPORTANT: Allowed genres are: 'Drama', 'Comedy', 'Thriller', 'Action', 'Romance', "
                        "'Adventure', 'Crime', 'Science Fiction', 'Horror', 'Family', 'Fantasy', 'Mystery', "
                        "'Animation', 'History', 'Music', 'War', 'Documentary', 'Western', 'Foreign', 'TV Movie'. "
                        "You must normalize extracted genres to match these database names exactly. "
-                       "For example, map 'Animated' to 'Animation', 'Sci-fi' to 'Science Fiction', and 'Romance' to 'Romance'.
-"
+                       "For example, map 'Animated' to 'Animation', 'Sci-fi' to 'Science Fiction', and 'Romance' to 'Romance'.\n"
                        "Return ONLY the raw JSON output matching the schema with no extra text."),
             ("user", "Query: {query}")
         ])
@@ -749,19 +742,12 @@ def synthesize_recommendations(user_query: str, movies_data: list) -> str:
         streaming = ", ".join(providers.get("streaming", [])) if providers.get("streaming") else "Not streaming (Rent/Buy only)"
         rent = ", ".join(providers.get("rent", [])) if providers.get("rent") else "None"
 
-        movies_text += f"{idx}. {movie['title']} ({movie.get('release_year', 'N/A')})
-"
-        movies_text += f"   Director: {movie.get('director', 'N/A')}
-"
-        movies_text += f"   Cast: {', '.join(movie.get('cast', []))}
-"
-        movies_text += f"   Overview: {movie['overview']}
-"
-        movies_text += f"   Streaming: {streaming}
-"
-        movies_text += f"   Rent/Buy: {rent}
-
-"
+        movies_text += f"{idx}. {movie['title']} ({movie.get('release_year', 'N/A')})\n"
+        movies_text += f"   Director: {movie.get('director', 'N/A')}\n"
+        movies_text += f"   Cast: {', '.join(movie.get('cast', []))}\n"
+        movies_text += f"   Overview: {movie['overview']}\n"
+        movies_text += f"   Streaming: {streaming}\n"
+        movies_text += f"   Rent/Buy: {rent}\n\n"
 
     try:
         llm = ChatOpenAI(
@@ -777,10 +763,7 @@ def synthesize_recommendations(user_query: str, movies_data: list) -> str:
                        "cinematic recommendation response. Explain why these movies fit the user's request. "
                        "Highlight where they are streaming (subscription) or if they are only available for rent/buy. "
                        "Be conversational, engaging, and professional. Use markdown formatting."),
-            ("user", "User Request: {query}
-
-Retrieved Movies & Live Watch Providers:
-{movies}")
+            ("user", "User Request: {query}\n\nRetrieved Movies & Live Watch Providers:\n{movies}")
         ])
 
         chain = prompt | llm | StrOutputParser()
@@ -790,9 +773,7 @@ Retrieved Movies & Live Watch Providers:
     except Exception as e:
         print(f"[WARNING] LLM synthesis failed: {e}. Using rule-based fallback synthesis.")
 
-        fallback = f"### Here are the top movie recommendations for your query: *\"{user_query}\"*
-
-"
+        fallback = f"### Here are the top movie recommendations for your query: *\"{user_query}\"*\n\n"
         for idx, movie in enumerate(movies_data, 1):
             providers = movie.get("watch_providers", {})
             streaming = providers.get("streaming", [])
@@ -801,18 +782,12 @@ Retrieved Movies & Live Watch Providers:
             stream_info = f"Streaming on **{', '.join(streaming)}**" if streaming else "Not available on subscription streaming services."
             rent_info = f" Available to rent/buy on **{', '.join(rent[:4])}**." if rent else ""
 
-            fallback += f"**{idx}. {movie['title']}** ({movie.get('release_year', 'N/A')})
-"
-            fallback += f"- *Director*: {movie.get('director', 'N/A')} | *Cast*: {', '.join(movie.get('cast', []))}
-"
-            fallback += f"- *Overview*: {movie['overview']}
-"
-            fallback += f"- *Where to watch*: {stream_info}{rent_info}
+            fallback += f"**{idx}. {movie['title']}** ({movie.get('release_year', 'N/A')})\n"
+            fallback += f"- *Director*: {movie.get('director', 'N/A')} | *Cast*: {', '.join(movie.get('cast', []))}\n"
+            fallback += f"- *Overview*: {movie['overview']}\n"
+            fallback += f"- *Where to watch*: {stream_info}{rent_info}\n\n"
 
-"
-
-        fallback += "
-*(Note: LLM synthesis is running in rule-based fallback mode. Please update the OPENAI_API_KEY in your .env file to enable full conversational AI features.)*"
+        fallback += "\n*(Note: LLM synthesis is running in rule-based fallback mode. Please update the OPENAI_API_KEY in your .env file to enable full conversational AI features.)*"
         return fallback
 ```
 
@@ -891,8 +866,7 @@ async def main(message: cl.Message):
 
         active_filters = {k: v for k, v in filters.items() if v}
         filter_summary = f"Filters: {active_filters}" if active_filters else "No hard filters detected."
-        step.output = f"Semantic query: '{semantic_query}'
-{filter_summary}"
+        step.output = f"Semantic query: '{semantic_query}'\n{filter_summary}"
 
     # ------------------------------------------------------------------
     # Step 2 — Embed semantic query + run Typesense hybrid search
@@ -930,9 +904,7 @@ async def main(message: cl.Message):
         # Provide a helpful message if filters were too restrictive
         no_result_msg = f"Sorry, I couldn't find any movies matching: *\"{user_query}\"*"
         if filter_by:
-            no_result_msg += f"
-
-> ℹ️ Search was filtered by: `{filter_by}`. Try rephrasing if this seems too strict."
+            no_result_msg += f"\n\n> ℹ️ Search was filtered by: `{filter_by}`. Try rephrasing if this seems too strict."
         await cl.Message(content=no_result_msg).send()
         return
 
@@ -984,9 +956,7 @@ async def main(message: cl.Message):
     # ------------------------------------------------------------------
     # Step 4 — Format and send final response
     # ------------------------------------------------------------------
-    response_content = "### Here are movies that I recommend:
-
-"
+    response_content = "### Here are movies that I recommend:\n\n"
 
     for movie in movies:
         providers = movie.get("watch_providers", {})
@@ -996,31 +966,18 @@ async def main(message: cl.Message):
         stream_str = ", ".join(streaming) if streaming else "Not available on subscription streaming"
         rent_str = ", ".join(rent[:4]) if rent else "Not listed"
 
-        response_content += f"#### 🎥 {movie['title']} ({movie.get('release_year', 'N/A')})
-"
+        response_content += f"#### 🎥 {movie['title']} ({movie.get('release_year', 'N/A')})\n"
 
         if movie.get("poster_url"):
-            response_content += f"![Poster]({movie['poster_url']})
+            response_content += f"![Poster]({movie['poster_url']})\n\n"
 
-"
-
-        response_content += f"**Director:** {movie.get('director', 'Unknown')} | **Genres:** {', '.join(movie.get('genres', []))}
-"
-        response_content += f"**Cast:** {', '.join(movie.get('cast', []))}
-"
-        response_content += f"**Relevance Score:** {(1 - movie['score']):.3f}
-"
-        response_content += f"**Synopsis:** {movie['overview']}
-
-"
-        response_content += f"📺 **Stream (US):** {stream_str}
-"
-        response_content += f"💳 **Rent/Buy:** {rent_str}
-
-"
-        response_content += "---
-
-"
+        response_content += f"**Director:** {movie.get('director', 'Unknown')} | **Genres:** {', '.join(movie.get('genres', []))}\n"
+        response_content += f"**Cast:** {', '.join(movie.get('cast', []))}\n"
+        response_content += f"**Relevance Score:** {(1 - movie['score']):.3f}\n"
+        response_content += f"**Synopsis:** {movie['overview']}\n\n"
+        response_content += f"📺 **Stream (US):** {stream_str}\n"
+        response_content += f"💳 **Rent/Buy:** {rent_str}\n\n"
+        response_content += "---\n\n"
 
     await cl.Message(content=response_content).send()
 ```
