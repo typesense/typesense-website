@@ -5,10 +5,11 @@ description: "Add autocomplete and instant search to WordPress or WooCommerce wi
 
 # Search for WordPress Sites
 
-If you are looking to implement a search-as-you-type instant search experience on a WordPress or WooCommerce website, there are two primary community-maintained integrations available:
+If you are looking to implement a search-as-you-type instant search experience on a WordPress or WooCommerce website, there are three primary community-maintained integrations available:
 
 1. **[Search With Typesense](#search-with-typesense-by-codemanas) by [CodeManas](https://www.codemanas.com/)** - A clean integration supporting standard post/page indexing, Autocomplete, and InstantSearch UI widgets.
 2. **[SwiftSearch for Typesense](#swiftsearch-for-typesense-by-loopstates) by [Loopstates](https://loopstates.com/)** - An open-source, client-side, direct-to-node integration querying the Typesense cluster directly from the users' browser. Features native Custom Post Type (CPT) indexing, global Synonym Sets, visual merchandising (product pinning), facet filters and configuration, search analytics, as well as native WooCommerce catalog overrides.
+3. **[Gorilla Search](#gorilla-search-by-gorilla-plugins) by [Gorilla Plugins](https://gorillaplugins.com/)** - Typo-tolerant suggestions in the theme's own search box and a results page drawn by the theme. Indexes posts, pages and custom post types, and lets WordPress's own search answer the results page when the Typesense server does not.
 
 :::tip Third-Party Integrations
 These WordPress integrations are built and maintained by members of the extended Typesense community. Please reach out to their respective support channels for setup assistance or feature requests.
@@ -175,4 +176,66 @@ Once you have your credentials, navigate to **SwiftSearch** in the WordPress adm
 
 For advanced customization (such as PHP filter hooks or custom JS event listeners), refer to the [SwiftSearch Documentation](https://docs.loopstates.com/swift-search-typesense/).
 
----
+## Gorilla Search - by Gorilla Plugins
+
+Gorilla Search adds typo-tolerant search to the search box a WordPress theme already has. Suggestions go straight from the visitor's browser to Typesense with a search-only key, and the theme itself draws the results page.
+
+* **WordPress.org Plugin:** [Gorilla Search](https://wordpress.org/plugins/gorilla-search/)
+* **Source Code:** [WordPress.org SVN, GPLv2 or later](https://plugins.svn.wordpress.org/gorilla-search/trunk/)
+* **Official Documentation:** [Gorilla Search Documentation](https://docs.gorillaplugins.com/search/)
+
+![Gorilla Search suggestions, grouped by type](~@images/wordpress/gorilla-search-suggestions.png)
+
+### Key Capabilities
+- **Uses the Theme's Search Box:** Suggestions open under search boxes made with WordPress's search form or Search block, and the theme draws the results page. No shortcode is needed.
+- **Grouped Suggestions:** Posts, pages and the custom post types you choose are shown under their own headings (up to four), with one link to all results.
+- **Search on Page Not Found:** The search box is already filled with the words of the missing address.
+- **Fallback to WordPress Search:** WordPress's own search answers the results page until the index is complete, and whenever the Typesense server does not answer.
+- **Automatic Sync:** Changes are sent to the index in the background, usually within a minute, and the index is compared with the site once a day.
+- **Rebuild without Downtime:** A new index is built beside the current one, and an alias switches to it when it is complete.
+- **Automatic Search-only Key:** The plugin creates a search-only key limited to the site's own collections. The admin key is never sent to the browser and can be kept in `wp-config.php`.
+- **Search Insights:** The number of results-page searches of the last 7 days, and the words that found nothing, in the WordPress admin.
+- **Multiple Sites on One Cluster:** Each site's collections get their own name prefix.
+
+The free plugin searches posts, pages and custom post types. On a WooCommerce shop, product search stays with WooCommerce; searching products with Typesense is part of the paid Gorilla Search Pro.
+
+### Minimum Requirements
+- **PHP Version:** 7.4 or higher
+- **WordPress Version:** 6.9 or higher
+- **Typesense Version:** 30.2 recommended (the version the plugin is developed with)
+- **Action Scheduler:** the free [Action Scheduler](https://wordpress.org/plugins/action-scheduler/) plugin, which runs the indexing in the background. WooCommerce already includes it.
+
+### Installation
+* **Automatic:** In your WordPress Admin panel, navigate to **Plugins > Add Plugin**, search for `Gorilla Search`, install, and activate the plugin.
+* **Manual:** Download the plugin ZIP from the [WordPress.org Plugin Directory](https://wordpress.org/plugins/gorilla-search/), upload it via **Plugins > Add Plugin > Upload Plugin**, and activate it.
+
+### Setup
+Before configuring the plugin in WordPress, you need a running Typesense instance:
+* **Typesense Cloud:** Set up a cluster on [Typesense Cloud](https://cloud.typesense.org). Once active, click **Generate API Keys** on your cluster dashboard to download your credentials text file.
+* **Self-Hosted:** If you are running Typesense on your own server, generate your API keys following the instructions here: <RouterLink :to="`/${$site.themeConfig.typesenseLatestVersion}/api/api-keys.html`">Generate API Keys</RouterLink>. The server must be reachable from the internet over HTTPS, on port 443 or 8108, with CORS enabled, because suggestions go straight from the browser to Typesense.
+
+![Typesense API Keys Generate](~@images/wordpress/api-keys-overview.png)
+
+From the downloaded credentials file or your self-hosted setup, locate the following details:
+- **Admin API Key** (used by your WordPress server only).
+- **Node/Hostname** (with its port number, if it is not 443). For a highly available cluster, use the load-balanced hostname.
+
+You do not need the Search Only API Key: the plugin creates its own with the Admin API Key.
+
+### Configuration
+1. As an administrator, go to **Settings > Search** in the WordPress admin (**WooCommerce > Search** if WooCommerce is active).
+2. Under **Or use your own Typesense**, click **Set up** beside **I use Typesense Cloud** or **I run my own server**. The Gorilla Search plan shown above it is a hosted service of Gorilla Plugins; you do not need it with your own Typesense.
+3. **Server address:** Enter the hostname with `https://` in front, for example `https://xyz.a1.typesense.net`.
+4. **Admin key:** Paste the Admin API Key.
+5. Click **Connect and start**. The plugin tests the address and the key before it saves them.
+6. If WordPress shows a notice that Action Scheduler is needed, click **Install and activate Action Scheduler**. The index is then built in the background.
+7. Answer the question about error reports with **Yes, send reports** or **No, thanks**. They are off unless you say yes, and you can change it under **Settings > Error reports**.
+8. In the **Settings** tab, choose which post types to search (posts and pages are on by default) and what each suggestion shows, then click **Save settings**.
+
+Titles and hand-written excerpts are searched by default. The switch **Search inside the text of posts and pages** adds the full text. Leave it off if a membership plugin hides text on your site: the search key in your pages can read all indexed text.
+
+![Gorilla Search connection form for Typesense Cloud](~@images/wordpress/gorilla-search-connect.png)
+
+![Gorilla Search settings](~@images/wordpress/gorilla-search-settings.png)
+
+For more, including the known limitations, refer to the [Gorilla Search Documentation](https://docs.gorillaplugins.com/search/own-server/).
