@@ -402,6 +402,12 @@ html {
   @apply font-semibold;
 }
 
+.vp-doc :is(#ram-after-import, #peak-ram-during-import) + table {
+  display: table;
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+
 /* phones stack each row so the long cells get the whole width. the labels
  * and data-required come from the table-cell-labels markdown rule */
 @media (max-width: 639px) {
@@ -430,6 +436,19 @@ html {
     @apply before:mb-1 before:block before:text-sm before:font-semibold before:tracking-wider before:text-[var(--vp-c-text-2)] before:content-[attr(data-label)];
   }
 
+  /* Keep the four document counts together under each benchmark configuration. */
+  .vp-doc :is(#ram-after-import, #peak-ram-during-import) + table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .vp-doc :is(#ram-after-import, #peak-ram-during-import) + table td:first-child {
+    grid-column: 1 / -1;
+  }
+  .vp-doc :is(#ram-after-import, #peak-ram-during-import) + table td + td {
+    font-size: 14px;
+    text-align: left !important;
+  }
+
   /* rows with a description read as a property list. the type and a required
    * flag sit beside the name as chips, other cells stack under the description */
   .vp-doc tr:has(> td[data-label='Description']) {
@@ -454,5 +473,11 @@ html {
   }
   .vp-doc td[data-label='Description'] {
     @apply order-1 mt-2 before:hidden;
+  }
+}
+
+@media (max-width: 359px) {
+  .vp-doc :is(#ram-after-import, #peak-ram-during-import) + table tbody tr {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

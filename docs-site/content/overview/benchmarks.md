@@ -4,6 +4,8 @@ description: "Typesense benchmarks across 2M recipe, 28M book, and 3M product da
 
 # Typesense Benchmarks
 
+For [RAM benchmarks](../guide/memory-benchmarks.md), see how indexing SKUs, descriptions, locations and vectors affects memory usage. You can also [estimate RAM for your own documents](../guide/memory-benchmarks.md#ram-calculator).
+
 - A dataset containing **2.2 Million recipes** (recipe names and ingredients):
   - Took up about 900MB of RAM when indexed in Typesense
   - Took 3.6mins to index all 2.2M records

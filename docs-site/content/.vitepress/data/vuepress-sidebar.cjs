@@ -41,6 +41,7 @@ module.exports = {
       collapsable: false, // optional, defaults to true
       children: [
         ['/guide/system-requirements', 'System Requirements'],
+        ['/guide/memory-benchmarks', 'RAM Benchmarks'],
         ['/guide/high-availability', 'High Availability'],
         ['/guide/updating-typesense', 'Updating Typesense'],
         ['/guide/backups', 'Backups'],
