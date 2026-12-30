@@ -12,8 +12,7 @@ To get the expected performance characteristics out of Typesense, it is critical
 
 ## Choosing RAM
 
-The Typesense process itself is quite light-weight and only takes up about `20MB` of RAM when there's no data indexed. 
-The amount of RAM required is completely dependent on the size of the data you index.
+Start with the RAM Typesense uses before you import any documents. In our [RAM benchmarks](./memory-benchmarks.md), the Typesense 30.2 process used 74–79 MB with an empty collection and no embedding model. Then add the RAM needed for your indexes.
 
 ### For Keyword Search
 
@@ -21,7 +20,7 @@ If the size of your dataset (only including fields you want to search on) is `X 
 
 For example: If your dataset size is `5GB`, and you want to search on a subset of the fields and the size of that subset of fields is `1GB`, then you'd need between `2GB - 3GB` RAM to hold the search indices in memory.
 
-You can still store unindexed fields in Typesense (for eg: fields you'd only want for display purposes) - these unindexed fields will be stored on disk and not count towards RAM usage. 
+Typesense stores unindexed fields on disk. Leave them out of the index size estimate, but allow some RAM for buffers and caches.
 
 RAM usage will be on the lower end if your dataset has many documents with overlapping words (or tokens), and on the higher end if several documents contain words (or tokens) unique to them.
 
@@ -49,7 +48,7 @@ Let's say you have a JSON document like this:
 And you only want to search on `album_name` and `primary_artist_name` and you want to filter on `genres` and `release_date`.
 To calculate RAM usage, you want to take just the _values_ of those fields as the size of one record.
 
-So even though your documents have other fields like `track_id`, `urls`, `release_decade`, etc since you're not searching on them and potentially only using them for display purposes, they don't count towards RAM usage.
+We'd leave `track_id`, `urls` and `release_decade` out of this calculation since we only use them for display.
 
 Let's say on average an album name can have 100 characters (that's 100 bytes), primary artist name can be 50 characters (that's 50 bytes), genres can be 50 characters (that's 50 bytes) and release date is an integer (that's 4 bytes).
 
@@ -58,12 +57,27 @@ So our average record size is `100 + 50 + 50 + 4 = 204 Bytes = 0.204 KB`.
 The length of field _names_ does not affect RAM usage, since field names are not repeated in the index.
 
 If we have say 1M records, our total dataset size is `0.204KB * 1M records = 204MB`.
-So our RAM consumption would be `204MB * 2 = 408MB` on the low end and `204MB * 3 = 612MB` on the high end.
+So we’d estimate `204MB * 2 = 408MB` to `204MB * 3 = 612MB` for the keyword index.
 :::
+
+### Measured RAM Usage
+
+We indexed synthetic auto parts listings in Typesense 30.2. In the compact catalog we searched titles and filtered by vehicle make. For radius searches, we also indexed the pickup location.
+
+In the ecommerce catalog we indexed eight fields, including a unique SKU, a description, a price and a stock flag. We left the pickup location out of the index.
+
+| Documents | Title and make | Title, make and location | Ecommerce |
+| ---: | ---: | ---: | ---: |
+| 1 million | 188 MB | 975 MB | 457 MB |
+| 5 million | 375 MB | 1.46 GB | 1.65 GB |
+| 10 million | 551 MB | 2.03 GB | 3.15 GB |
+| 20 million | 938 MB | 3.11 GB | 6.22 GB |
+
+These are readings after import for a single process. See [RAM Benchmarks](./memory-benchmarks.md) for the schema, peak RAM and measurements with vectors.
 
 ### For Vector Search
 
-When indexing documents for <RouterLink :to="`/${$site.themeConfig.typesenseLatestVersion}/api/vector-search.html`">Vector Search</RouterLink>, each vector requires 7 bytes of memory. 
+When indexing documents for <RouterLink :to="`/${$site.themeConfig.typesenseLatestVersion}/api/vector-search.html`">Vector Search</RouterLink>, allow about 7 bytes per dimension per vector.
 
 So if your embedding model returns N-dimension vectors, and you have X number of records, memory consumption would be `7 bytes * N dimensions * X records` bytes. 
 
@@ -71,9 +85,9 @@ For eg: if you're using the S-BERT model which has 384 dimensions and you have 1
 
 ### For Semantic and Hybrid Search
 
-When using semantic / hybrid search with a built-in ML model like (S-BERT, E-5, etc) Typesense needs to load these models into memory and this requires anywhere from 2GB - 6GB of RAM, in addition to the memory required for storing the vectors (as described in the section under Vector Search above).
+If Typesense generates embeddings locally, allow RAM for the model as well as the vector index. In our [vector search benchmark](./memory-benchmarks.md#vector-search), Typesense used about 170 MB more with `ts/all-MiniLM-L12-v2` loaded than it did with just the keyword index. We measured both with empty collections. Check peak RAM during import with your chosen model and batch size.
 
-When using semantic / hybrid search with a remote embedding service like OpenAI, PaLM API, Vertex AI, etc, Typesense does NOT require any additional RAM besides what's required for storing the vectors generated by these models (as described in the section under Vector Search above).
+If you use a remote embedding service, Typesense still indexes the vectors, but the model runs on the remote server.
 
 ## Choosing CPU Capacity
 

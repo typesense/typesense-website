@@ -1,6 +1,6 @@
 import DefaultTheme from 'vitepress/theme'
 import type { Theme } from 'vitepress'
-import { reactive } from 'vue'
+import { defineAsyncComponent, reactive } from 'vue'
 import { InfoIcon, LightbulbIcon, OctagonAlertIcon, TriangleAlertIcon } from 'lucide-vue-next'
 import 'typesense-docsearch-css'
 import './style.css'
@@ -37,6 +37,7 @@ export default {
   extends: DefaultTheme,
   Layout,
   enhanceApp({ app, router }) {
+    app.component('RamCalculator', defineAsyncComponent(() => import('./components/RamCalculator.vue')))
     app.component('Tabs', Tabs)
     app.component('MarkdownActions', MarkdownActions)
     app.component('CopySectionButton', CopySectionButton)

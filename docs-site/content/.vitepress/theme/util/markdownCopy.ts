@@ -361,6 +361,8 @@ function parseTemplateSlotLine(line: string): string | null {
 function isVueMarkdownWrapperLine(line: string): boolean {
   const trimmedLine = line.trim()
 
+  if (trimmedLine === '<RamCalculator />') return true
+
   if (trimmedLine === '</Tabs>' || trimmedLine === '</template>') {
     return true
   }
